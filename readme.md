@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 |---|---|
 | 创建时间 | 2026-12-03 11:20:18 |
-| 最后修改时间 | 2026-12-03 21:25:19 |
-| 当前版本 | V_1.2 |
+| 最后修改时间 | 2026-12-03 23:10:25 |
+| 当前版本 | V_1.3 |
 | 适用对象 | 使用 AI Agent（WorkBuddy / CodeBuddy / DSH / Trae / Codex / Claude Code / Qoder）的个人开发者与小团队 |
 | 核心目标 | 把多个 AI Agent 的真实 Token 消耗汇总成一张可离线查看的单文件看板，用于用量追踪与成本审计 |
 | 文档简述 | 说明项目定位、支持范围、运行方式、目录结构、数据口径与扩展方法 |
@@ -12,18 +12,19 @@
 ## 文档大纲
 
 1. [项目简介](#项目简介)
-2. [功能特性](#功能特性)
-3. [支持范围](#支持范围)
-4. [环境要求](#环境要求)
-5. [快速开始](#快速开始)
-6. [常用参数](#常用参数)
-7. [目录结构](#目录结构)
-8. [数据与口径](#数据与口径)
-9. [界面说明](#界面说明)
-10. [扩展新 Agent](#扩展新-agent)
-11. [隐私与离线能力](#隐私与离线能力)
-12. [已知限制](#已知限制)
-13. [版本记录](#版本记录)
+2. [安装提示词](#安装提示词)
+3. [功能特性](#功能特性)
+4. [支持范围](#支持范围)
+5. [环境要求](#环境要求)
+6. [快速开始](#快速开始)
+7. [常用参数](#常用参数)
+8. [目录结构](#目录结构)
+9. [数据与口径](#数据与口径)
+10. [界面说明](#界面说明)
+11. [扩展新 Agent](#扩展新-agent)
+12. [隐私与离线能力](#隐私与离线能力)
+13. [已知限制](#已知限制)
+14. [版本记录](#版本记录)
 
 ## 项目简介
 
@@ -34,6 +35,43 @@
 - **只报真实数据**：拿不到的字段显示「—」，不用 0 或估算值冒充。
 - **口径统一**：所有 Agent 归一化为 `it`（总输入含缓存）/ `ch`（缓存命中，`it` 的子集）/ `ot`（输出）。
 - **单文件交付**：Vue、组件库、图表与数据全部内嵌，双击 HTML 即可查看，无外部依赖。
+
+## 安装提示词
+
+按下面对应的一整段提示词，直接粘给正在使用的 AI Agent，让它把本 Skill 装进对应目录并跑通一次。提示词里已包含来源地址、目标目录约定与冒烟验证步骤。
+
+**Trae CN / Trae 国际 / WorkBuddy / DSH**
+
+```text
+请把 Skill 安装到本机的全局 skills 目录，步骤：
+1. 克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录；
+2. 删除克隆产生的 .git 目录，把整个目录搬到本产品的 skills 根目录，目录名固定为 lin-token-dashboard（Trae CN 用 ~/.trae-cn/skills/，Trae 国际用 ~/.trae/skills/，WorkBuddy 用 ~/.workbuddy/skills/，DSH 用 ~/.dsh/skills/）；
+3. 校验 SKILL.md 存在、frontmatter 的 name 与目录名一致；
+4. 用脚本跑一次冒烟：python <安装目录>/scripts/gen_dashboard.py --out <当前工作区>/token-dashboard.html --quiet，报告合计 Token、会话数与采集到的 Agent 列表；
+5. 只搬运文件，不要改写仓库内任何内容；若目标目录已存在，先报告再询问是否覆盖。
+```
+
+**Claude Code / Codex CLI**
+
+```text
+请安装 Skill「lin-token-dashboard」：克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录，去掉 .git 后整体移动到本产品的 skills 目录（Claude Code 默认 ~/.claude/skills/，其他产品用各自的 skills 目录），目录名固定为 lin-token-dashboard。完成后校验 SKILL.md 的 frontmatter name 与目录名一致，并运行 python <安装目录>/scripts/gen_dashboard.py --out token-dashboard.html --quiet 确认能生成看板。不要修改仓库内文件内容；目标目录已存在时先询问是否覆盖。
+```
+
+**手动安装（任意环境）**
+
+```bash
+git clone --depth 1 https://github.com/wordyhuang/lin-token-dashboard-skill.git <本产品 skills 目录>/lin-token-dashboard
+```
+
+国内网络访问 GitHub 困难时，可换用镜像地址 `https://gitee.com/wordy_huang/lin-token-dashboard-skill.git`，两个仓库内容一致。
+
+验证装好没有：
+
+```bash
+python <安装目录>/scripts/gen_dashboard.py --out token-dashboard.html --quiet
+```
+
+能正常输出数字即安装成功；若提示一个受支持 Agent 都没找到，说明本机尚未产生任何受支持 Agent 的日志，不是安装问题。
 
 ## 功能特性
 
@@ -221,6 +259,12 @@ def build_factory():
 - **无秒级实时**：每次运行全量重采并覆盖写出单个 HTML；如需每次打开现算，需另建本地常驻服务，不在本脚本范围内。
 
 ## 版本记录
+
+### V_1.3（2026-12-03）
+
+- 新增「安装提示词」章节，置于文档靠前位置（项目简介之后），提供 Trae / WorkBuddy / DSH / Claude Code / Codex 及手动安装的可用提示词。
+- 提示词包含来源地址、各产品 skills 目录约定、目录名约束、冒烟验证命令与覆盖冲突处理要求。
+- 文档大纲同步调整。
 
 ### V_1.2（2026-12-03）
 
