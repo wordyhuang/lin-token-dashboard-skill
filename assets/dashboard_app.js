@@ -99,7 +99,7 @@
       ptt: 0, pn: 0, pcr: 0, pcrN: 0,
       sessN: 0, dayN: 0, firstTs: null, lastTs: null,
       sk: {}, skillCalls: 0,
-      byAgent: {}, byDay: {}, byModel: {}, byModelReq: {}, byProj: {},
+      byAgent: {}, byDay: {}, byModel: {}, byModelReq: {}, byModelCh: {}, byModelIt: {}, byProj: {},
       hours: new Array(24).fill(0), hoursReq: new Array(24).fill(0), hoursByModel: {},
       /* 趋势指标序列：按小时、按天各留一份，供 KPI 点击切换统计口径 */
       hoursIt: new Array(24).fill(0), hoursOt: new Array(24).fill(0),
@@ -172,6 +172,8 @@
           dy.api += apiC;
 
           o.byModel[mi] = (o.byModel[mi] || 0) + ttv;
+          o.byModelCh[mi] = (o.byModelCh[mi] || 0) + r[5];
+          o.byModelIt[mi] = (o.byModelIt[mi] || 0) + r[3];
           (o.byModelReq[mi] = o.byModelReq[mi] || []).push(ttv);
           if (r[7] != null) o.credModel[mi] = (o.credModel[mi] || 0) + r[7];
 
@@ -351,6 +353,8 @@
         selModel: null,
         /* 当前被点击的 KPI 指标（决定消耗趋势画哪条序列） */
         kpiSel: 'tt',
+        /* 趋势图当前悬停的数据点序号（null=未悬停） */
+        trendHover: null,
         showAbsent: false,
         genAt: D.gen,
         /* 悬停浮层：固定定位跟随鼠标，只在列表行上出现 */
@@ -582,10 +586,13 @@
           i: +mi, name: D.models[+mi] || '未知', tt: dd.byModel[mi],
           n: (dd.byModelReq[mi] || []).length,
           share: (dd.byModel[mi] / tot * 100).toFixed(1) + '%',
+          /* 缓存命中率 = 缓存命中 Token / 总输入 Token（与 KPI 口径一致） */
+          hit: dd.byModelIt[mi] ? (dd.byModelCh[mi] / dd.byModelIt[mi] * 100).toFixed(1) + '%' : '—',
         })).sort((a, b) => b.tt - a.tt);
         return this.fsOpen === 'model' ? list : list.slice(0, 10);
       },
       modelMax() { const m = this.modelRank; return m.length ? m[0].tt : 0; },
+      modelCount() { return Object.keys(this.d.byModel).length; },
 
       projRank() {
         const dd = this.d, q = this.projQ.trim().toLowerCase();
@@ -735,7 +742,7 @@
         const lw = x90 + 92, barW = 54;
         const X = v => lw + (W - lw - 10) * Math.min(1, v / cap);
         const pScale = Math.max.apply(null, st.map(s => s.p90).concat([1]));
-        const rh = 46, bh = 24, pT = 18, axY = pT + st.length * rh + 4, K = 36;
+        const rh = 46, bh = 24, pT = 28, axY = pT + st.length * rh + 4, K = 36;
         const cntM = st.map(() => new Array(K).fill(0));
         for (let ri = 0; ri < st.length; ri++) {
           for (const v of dd.byModelReq[st[ri].mi]) cntM[ri][Math.min(K - 1, Math.floor(v / cap * K))]++;
@@ -1014,6 +1021,7 @@
       pickKpi(k) {
         if (!k.hasSeries) return;
         this.kpiSel = k.key;
+        this.trendHover = null;
       },
       kpiFmt(v) { return this.kpiMetric.fmt(v); },
 
@@ -1114,6 +1122,25 @@
         this.tip.y = y;
       },
       tipOff() { this.tip.on = false; },
+      /* 趋势图：按鼠标横向位置吸附最近的数据点，显示该点数值与竖参考线。 */
+      trendMove(e) {
+        const t = this.trend, s = this.series;
+        if (!s.length || !t.dots.length) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - r.left) / (r.width || 1) * t.W;
+        if (x < t.L || x > t.W - t.R) { this.trendLeave(); return; }
+        let best = t.dots[0], bd = Infinity;
+        for (const p of t.dots) {
+          const d = Math.abs(+p.x - x);
+          if (d < bd) { bd = d; best = p; }
+        }
+        const row = s[best.i];
+        if (!row) return;
+        this.trendHover = best.i;
+        this.tipOn(e, this.isDayMode ? row.lab : row.day,
+          [[this.kpiMetric.name, this.kpiFmt(best.v)]]);
+      },
+      trendLeave() { this.trendHover = null; this.tipOff(); },
       /* 图表是 v-html 拼出来的，逐个元素绑事件成本高；
          在容器上委托：命中带 data-tip 的元素就转成自绘浮层。 */
       hvOn(e) {
@@ -1226,6 +1253,10 @@
 
     <div class="tk-side__foot">
       <span>{{ genAt }}</span>
+      <div class="tk-side__credit">
+        界面由 workdesktop-ai 提供
+        <a href="https://github.com/wordyhuang/workdesktop-ai" target="_blank" rel="noopener noreferrer">https://github.com/wordyhuang/workdesktop-ai</a>
+      </div>
     </div>
   </aside>
 
@@ -1301,7 +1332,8 @@
         <wd-panel fullscreenable title="消耗趋势" icon="TrendCharts"
           @fullscreen-change="v => onFs('trend', v)"
           :description="trendCap">
-          <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'">
+          <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'"
+            @mousemove="trendMove($event)" @mouseleave="trendLeave">
             <g v-for="g in trend.grid" :key="'g' + g.y">
               <line :x1="trend.L" :y1="g.y" :x2="trend.W - trend.R" :y2="g.y"
                 stroke="var(--el-border-color-lighter)" stroke-width="1" />
@@ -1310,9 +1342,12 @@
             <polygon :points="trend.pts + ' ' + (trend.W - trend.R) + ',' + (trend.H - trend.B) + ' ' + trend.L + ',' + (trend.H - trend.B)"
               fill="url(#tkFill)" />
             <polyline :points="trend.pts" fill="none" :stroke="kpiColor" stroke-width="2" />
+            <line v-if="trendHover !== null && trend.dots[trendHover]"
+              :x1="trend.dots[trendHover].x" :y1="trend.T" :x2="trend.dots[trendHover].x" :y2="trend.H - trend.B"
+              stroke="var(--el-border-color-dark)" stroke-width="1" stroke-dasharray="3 3" />
             <g v-for="p in trend.dots" :key="'d' + p.i">
-              <circle :cx="p.x" :cy="p.y" r="2.2" :fill="kpiColor" />
-              <title>{{ isDayMode ? series[p.i].lab : series[p.i].day }}：{{ kpiFmt(p.v) }}</title>
+              <circle :cx="p.x" :cy="p.y" :r="trendHover === p.i ? 4 : 2.2" :fill="kpiColor"
+                :stroke="trendHover === p.i ? '#fff' : 'none'" :stroke-width="trendHover === p.i ? 1.5 : 0" />
             </g>
             <g v-for="l in trend.xlabels" :key="'x' + l.x">
               <text :x="l.x" :y="trend.H - 8" text-anchor="middle" class="tk-tick">{{ l.text }}</text>
@@ -1514,6 +1549,33 @@
         </wd-panel>
       </section>
 
+      <wd-panel fullscreenable title="模型消耗" icon="Histogram"
+        @fullscreen-change="v => onFs('model', v)"
+        :description="'按 Token 降序 · 共 ' + modelCount + ' 个模型'">
+        <ul class="tk-rank tk-rank--model">
+          <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+            <span class="tk-rank__idx"></span>
+            <span class="tk-rank__name">模型</span>
+            <span class="tk-rank__bar"></span>
+            <span class="tk-rank__val">Token</span>
+            <span class="tk-rank__pct">缓存率</span>
+            <span class="tk-rank__pct">占比</span>
+          </li>
+          <li v-for="(m, i) in modelRank" :key="'md' + m.i" class="tk-rank__row"
+            @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['请求次数', nxf(m.n) + ' 次'],
+              ['单均 Token', nxf(m.n ? m.tt / m.n : 0)], ['占本窗口', m.share], ['缓存命中率', m.hit]])"
+            @mousemove="tipMove" @mouseleave="tipOff">
+            <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
+            <span class="tk-rank__name">{{ m.name }}</span>
+            <span class="tk-rank__bar"><i :style="{ width: ratio(m.tt, modelMax), background: palColor(m.i) }"></i></span>
+            <span class="tk-rank__val">{{ fmt(m.tt) }}</span>
+            <span class="tk-rank__pct">{{ m.hit }}</span>
+            <span class="tk-rank__pct">{{ m.share }}</span>
+          </li>
+        </ul>
+        <el-empty v-if="!modelRank.length" description="当前窗口无模型数据" :image-size="56" />
+      </wd-panel>
+
       <wd-panel fullscreenable title="Skill 使用" icon="MagicStick"
         @fullscreen-change="v => onFs('skill', v)"
         :description="skillRank.all ? '共 ' + skillRank.total + ' 次调用 · ' + skillRank.all + ' 个 Skill' : '当前窗口无 Skill 调用记录'">
@@ -1610,7 +1672,8 @@
         <wd-panel fullscreenable title="消耗趋势" icon="TrendCharts"
           @fullscreen-change="v => onFs('trend', v)"
           :description="trendCap">
-          <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'">
+          <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'"
+            @mousemove="trendMove($event)" @mouseleave="trendLeave">
             <g v-for="g in trend.grid" :key="'g' + g.y">
               <line :x1="trend.L" :y1="g.y" :x2="trend.W - trend.R" :y2="g.y"
                 stroke="var(--el-border-color-lighter)" stroke-width="1" />
@@ -1619,9 +1682,12 @@
             <polygon :points="trend.pts + ' ' + (trend.W - trend.R) + ',' + (trend.H - trend.B) + ' ' + trend.L + ',' + (trend.H - trend.B)"
               fill="url(#tkFill2)" />
             <polyline :points="trend.pts" fill="none" :stroke="kpiColor" stroke-width="2" />
+            <line v-if="trendHover !== null && trend.dots[trendHover]"
+              :x1="trend.dots[trendHover].x" :y1="trend.T" :x2="trend.dots[trendHover].x" :y2="trend.H - trend.B"
+              stroke="var(--el-border-color-dark)" stroke-width="1" stroke-dasharray="3 3" />
             <g v-for="p in trend.dots" :key="'d' + p.i">
-              <circle :cx="p.x" :cy="p.y" r="2.2" :fill="kpiColor" />
-              <title>{{ isDayMode ? series[p.i].lab : series[p.i].day }}：{{ kpiFmt(p.v) }}</title>
+              <circle :cx="p.x" :cy="p.y" :r="trendHover === p.i ? 4 : 2.2" :fill="kpiColor"
+                :stroke="trendHover === p.i ? '#fff' : 'none'" :stroke-width="trendHover === p.i ? 1.5 : 0" />
             </g>
             <g v-for="l in trend.xlabels" :key="'x' + l.x">
               <text :x="l.x" :y="trend.H - 8" text-anchor="middle" class="tk-tick">{{ l.text }}</text>

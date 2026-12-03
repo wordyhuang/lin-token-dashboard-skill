@@ -10,6 +10,17 @@
 html,body{margin:0;padding:0;height:100%;}
 #app{height:100vh;}
 
+/* 滚动条统一收细：原生滚动条压到 6px 并半透明底色，
+   内容区与侧边栏的滚动区域都不再占太宽，也不遮挡数据。
+   注意：不要同时写标准属性 scrollbar-width（Chrome 的 thin 实测 10px，
+   会压过 ::-webkit-scrollbar 的 6px 设定）。 */
+*::-webkit-scrollbar{width:6px;height:6px;}
+*::-webkit-scrollbar-track{background:transparent;}
+*::-webkit-scrollbar-thumb{background:var(--el-border-color);border-radius:3px;}
+*::-webkit-scrollbar-thumb:hover{background:var(--el-text-color-placeholder);}
+*::-webkit-scrollbar-corner{background:transparent;}
+.el-scrollbar__bar{width:6px;}
+
 /* ============ 骨架：左侧自建侧边栏 + 右侧内容区 ============
    工作台页不需要 wd-station 外框架；wd-panel 只作内容容器。 */
 .tk-app{display:flex;height:100vh;overflow:hidden;background:var(--el-bg-color-page);}
@@ -54,6 +65,9 @@ html,body{margin:0;padding:0;height:100%;}
   font-size:11.5px;color:var(--el-text-color-secondary);}
 .tk-side__foot{flex:0 0 auto;padding:9px 14px;border-top:1px solid var(--el-border-color-extra-light);
   font-size:11px;color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+.tk-side__credit{margin-top:5px;font-size:10.5px;line-height:1.55;color:var(--el-text-color-secondary);}
+.tk-side__credit a{color:var(--el-color-primary);text-decoration:none;word-break:break-all;}
+.tk-side__credit a:hover{text-decoration:underline;}
 
 /* ---- 右侧 ---- */
 .tk-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;
@@ -98,16 +112,14 @@ html,body{margin:0;padding:0;height:100%;}
 .tk-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
 .tk-kpi.tk-kpi--detail{grid-template-columns:repeat(5,minmax(0,1fr));}
 .tk-kpi__card{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;
-  border:1px solid var(--kpi-bd,var(--el-border-color-extra-light));border-radius:10px;
+  border:1px solid transparent;border-radius:10px;
   padding:11px 13px 8px;background:var(--kpi-tint,transparent);cursor:pointer;
   transition:border-color .18s,box-shadow .18s,transform .18s,background .18s;}
-.tk-kpi__card:hover{border-color:var(--kpi-c,var(--el-color-primary));
-  box-shadow:0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
+.tk-kpi__card:hover{box-shadow:0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
 .tk-kpi__card.is-sel{border-color:var(--kpi-c,var(--el-color-primary));
-  box-shadow:0 0 0 2px var(--kpi-bd,transparent),0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
+  box-shadow:0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
 .tk-kpi__card.is-off{cursor:default;opacity:.7;}
-.tk-kpi__card.is-off:hover{border-color:var(--kpi-bd,var(--el-border-color-extra-light));
-  box-shadow:none;transform:none;}
+.tk-kpi__card.is-off:hover{box-shadow:none;transform:none;}
 .tk-kpi__mark{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;
   background:var(--kpi-c,var(--el-color-primary));box-shadow:0 0 0 2px #fff;}
 .tk-kpi__label{font-size:12px;color:var(--el-text-color-regular);
@@ -133,7 +145,7 @@ html,body{margin:0;padding:0;height:100%;}
 .tk-row > .wd-panel .wd-panel__body > .tk-heatbox{height:100%;}
 
 /* 图表：宽度自适应，刻度文字用主题灰 */
-.tk-chart{display:block;width:100%;height:auto;}
+.tk-chart{display:block;width:100%;height:auto;cursor:crosshair;}
 .tk-tick{font-size:10px;fill:var(--el-text-color-secondary);}
 .tk-tk2{font-size:10px;fill:var(--el-text-color-secondary);}
 .tk-th2{font-size:11px;fill:var(--el-text-color-secondary);}
@@ -185,6 +197,15 @@ html,body{margin:0;padding:0;height:100%;}
 /* Skill 使用：次数为主，右侧整请求 token 仅作参考 */
 .tk-rank--skill{max-height:352px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
 .tk-rank--skill .tk-rank__name{flex:0 1 190px;}
+/* 模型消耗榜：模型名可长可短，给足空间并允许收缩省略 */
+.tk-rank--model .tk-rank__name{flex:0 1 220px;}
+.tk-rank--model .tk-rank__val{flex:0 0 88px;}
+.tk-rank--model .tk-rank__head{padding-bottom:5px;border-bottom:1px solid var(--el-border-color-extra-light);}
+.tk-rank--model .tk-rank__head .tk-rank__idx,
+.tk-rank--model .tk-rank__head .tk-rank__name,
+.tk-rank--model .tk-rank__head .tk-rank__val,
+.tk-rank--model .tk-rank__head .tk-rank__pct{font-size:11px;color:var(--el-text-color-secondary);font-weight:400;}
+.tk-rank--model .tk-rank__head .tk-rank__bar{background:none;}
 .tk-rank--skill .tk-rank__val{flex:0 0 56px;}
 .tk-rank--skill .tk-rank__tok{flex:0 0 78px;text-align:right;font-size:11px;
   color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;

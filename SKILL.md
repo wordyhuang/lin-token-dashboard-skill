@@ -1,7 +1,7 @@
 ---
 name: lin-token-dashboard
 display_name: Token 消耗看板（Lin）
-description: 扫描本机所有主流 AI Agent（WorkBuddy / DSH / Codex / Claude Code / Trae）的日志与本地用量队列，生成跨 Agent Token 消耗看板（单文件离线 HTML，含跨 Agent 对比、KPI / 热力图 / 0-24 时分布 / 项目排行 / 三级下钻，桌面与手机自适应）。Trae 通过本机 TokenTracker 队列读取官方 API 用量（小时级）。当用户想查看自己的 token 用量、消耗统计、成本审计、多 Agent 用量对比时使用，例如"看看我的 token 用量""token 审计""生成本月消耗看板""各个 agent 用了多少"。
+description: 扫描本机所有主流 AI Agent（WorkBuddy / DSH / Codex / Claude Code / Trae）的日志与本地用量队列，生成跨 Agent Token 消耗看板（单文件离线 HTML，含跨 Agent 对比、KPI / 热力图 / 0-24 时分布 / 项目排行 / 三级下钻，桌面与手机自适应）。Trae 直接解密本地 SQLCipher 库读取逐请求用量（无需 TokenTracker）。当用户想查看自己的 token 用量、消耗统计、成本审计、多 Agent 用量对比时使用，例如"看看我的 token 用量""token 审计""生成本月消耗看板""各个 agent 用了多少"。
 agent_created: true
 version: 2.0.0
 author: wordyhuang
@@ -11,7 +11,7 @@ author: wordyhuang
 
 扫描本机所有主流 AI Agent 的会话日志，生成一张请求级真实 usage 的 Token 消耗看板。单文件自包含 HTML，离线可看，无外部依赖，桌面与手机自适应。
 
-**支持范围（真实能力，不是承诺）**：WorkBuddy、DSH 请求级 token 实测可读；Codex CLI、Claude Code 按公开格式实现（本机未装，模拟数据验证）；Qoder / Qoder CN 的 IDE 数据库有完整 token（`chat_message.token_info`，prompt 含缓存），CLI 与桌面端转录按 credits 计费、token 全 0 只贡献会话（本机未装，模拟数据验证）；Trae 本地日志无 token，但本机 TokenTracker 已调官方 API 把用量落到 `~/.tokentracker/tracker/queue.jsonl`，直接读它（小时级，6.08 亿 token / 602 会话）。没装 TokenTracker 则 Trae 无用量，**不估算**。详细格式与口径见 `references/providers.md`。
+**支持范围（真实能力，不是承诺）**：WorkBuddy、DSH 请求级 token 实测可读；Codex CLI、Claude Code 按公开格式实现（本机未装，模拟数据验证）；Qoder / Qoder CN 的 IDE 数据库有完整 token（`chat_message.token_info`，prompt 含缓存），CLI 与桌面端转录按 credits 计费、token 全 0 只贡献会话（本机未装，模拟数据验证）；Trae 的 token 存在本地 SQLCipher 库 `ModularData/ai-agent/database.db`，由 `trae_native.py` 按 B-tree 页级解密直读（请求级，6.2 亿 token / 621 会话），不依赖 TokenTracker。详细格式与口径见 `references/providers.md`。
 
 ## 执行步骤
 
