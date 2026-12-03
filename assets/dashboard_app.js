@@ -645,6 +645,7 @@
               ts: new Date(r[0] * 6e4),
               model: D.models[r[1] || 0] || '未知',
               tt: r[2], it: r[3], ot: r[4], ch: r[5],
+              hit: r[3] ? (r[5] / r[3] * 100).toFixed(1) + '%' : '—',
               cr: r[7], dur: r[8], ok: r[9],
             });
           }
@@ -1086,6 +1087,7 @@
             out.push({
               ts: new Date(r[0] * 6e4), model: D.models[r[1] || 0] || '未知',
               tt: r[2], it: r[3], ot: r[4], ch: r[5], cr: r[7], dur: r[8], ok: r[9],
+              hit: r[3] ? (r[5] / r[3] * 100).toFixed(1) + '%' : '—',
             });
           }
         }
@@ -1468,6 +1470,9 @@
               <el-table-column label="缓存" width="66" align="right">
                 <template #default="{ row }"><span class="tk-num" :title="nxf(row.ch) + ' tokens'">{{ fmt(row.ch) }}</span></template>
               </el-table-column>
+              <el-table-column label="缓存率" width="62" align="right">
+                <template #default="{ row }"><span class="tk-num" :title="nxf(row.ch) + ' / ' + nxf(row.it) + ' tokens'">{{ row.hit }}</span></template>
+              </el-table-column>
               <el-table-column label="积分" width="60" align="right">
                 <template #default="{ row }"><span class="tk-num" :title="row.cr == null ? '该来源无积分字段' : nxf(row.cr) + ' 积分'">{{ row.cr == null ? '—' : row.cr }}</span></template>
               </el-table-column>
@@ -1816,6 +1821,9 @@
             </el-table-column>
             <el-table-column label="缓存" width="66" align="right">
               <template #default="{ row }"><span class="tk-num" :title="nxf(row.ch) + ' tokens'">{{ fmt(row.ch) }}</span></template>
+            </el-table-column>
+            <el-table-column label="缓存率" width="62" align="right">
+              <template #default="{ row }"><span class="tk-num" :title="nxf(row.ch) + ' / ' + nxf(row.it) + ' tokens'">{{ row.hit }}</span></template>
             </el-table-column>
             <el-table-column label="积分" width="62" align="right">
               <template #default="{ row }"><span class="tk-num" :title="row.cr == null ? '该来源无积分字段' : nxf(row.cr) + ' 积分'">{{ row.cr == null ? '—' : row.cr }}</span></template>
