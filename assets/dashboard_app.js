@@ -26,6 +26,9 @@
   };
   const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  /* 图形里用 data-tip 承载悬停内容（JSON 行对），由面板统一转成自绘浮层；
+     原生 title 会走浏览器灰框，样式与页面其它提示不一致，故不再使用。 */
+  const tipAttr = rows => ' data-tip="' + esc(JSON.stringify(rows)) + '"';
   const dayKey = ms => {
     const d = new Date(ms);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -293,8 +296,9 @@
       out += '<div class="tk-heat__row"><span class="tk-heat__lab">' + hh + ':00</span>';
       for (let q = 0; q < 3; q++) {
         const v = arr[h * 3 + q];
-        out += '<i style="background:' + heatCellBg(heatLevel(v, mx)) +
-          '" title="' + hh + ':' + qs[q] + ' · ' + v + ' 次请求"></i>';
+        const qe = q === 0 ? '19' : q === 1 ? '39' : '59';
+        out += '<i style="background:' + heatCellBg(heatLevel(v, mx)) + '"' +
+          tipAttr([['时段', hh + ':' + qs[q] + '–' + hh + ':' + qe], ['请求次数', nf0(v) + ' 次']]) + '></i>';
       }
       out += '</div>';
     }
@@ -697,8 +701,9 @@
           out += '<div class="tk-heat__row"><span class="tk-heat__lab">' + wkN[w] + '</span>';
           for (let h = 0; h < 24; h++) {
             const v = cells[w * 24 + h];
-            out += '<i style="background:' + heatCellBg(heatLevel(v, mx)) +
-              '" title="' + wkN[w] + ' ' + String(h).padStart(2, '0') + ':00–' + String((h + 1) % 24).padStart(2, '0') + ':00 · ' + v + ' 次请求"></i>';
+            out += '<i style="background:' + heatCellBg(heatLevel(v, mx)) + '"' +
+              tipAttr([['时段', wkN[w] + ' ' + String(h).padStart(2, '0') + ':00–' + String((h + 1) % 24).padStart(2, '0') + ':00'],
+                ['请求次数', nf0(v) + ' 次']]) + '></i>';
           }
           out += '</div>';
         }
@@ -757,8 +762,9 @@
           d2 += ' L' + (W - 10) + ' ' + baseY + ' Z';
           const nm = (D.models[s.mi] || '未知');
           const short = nm.length > 30 ? nm.slice(0, 26) + '…' : nm;
-          out += '<path d="' + d2 + '" fill="' + col + '" fill-opacity="0.28" stroke="' + col + '" stroke-width="0.8">' +
-            '<title>' + esc(nm) + '\n' + nf0(s.n) + ' 次 · 50% ' + fmt(s.p50) + ' · 90% ' + fmt(s.p90) + '</title></path>';
+          out += '<path d="' + d2 + '" fill="' + col + '" fill-opacity="0.28" stroke="' + col + '" stroke-width="0.8"' +
+            tipAttr([['模型', nm], ['样本请求', nf0(s.n) + ' 次'],
+              ['50% 请求 ≤', fmt(s.p50)], ['90% 请求 ≤', fmt(s.p90)]]) + '></path>';
           out += '<line x1="' + X(s.p50).toFixed(1) + '" y1="' + (baseY - bh - 1) + '" x2="' + X(s.p50).toFixed(1) +
             '" y2="' + baseY + '" stroke="' + col + '" stroke-width="1.6"/>';
           out += '<circle cx="' + X(s.p90).toFixed(1) + '" cy="' + (baseY - 4) + '" r="2" fill="var(--el-text-color-secondary)"/>';
@@ -859,10 +865,11 @@
           for (const mi in m) {
             const v = m[mi], hh = (v / mx) * ph;
             if (this.selModel !== null && this.selModel !== +mi) { y0 -= hh; continue; }
+            const nm = D.models[+mi] || '未知';
+            const rows = [[day ? '小时' : '日期', day ? k + ':00' : k], ['模型', nm], ['Token', nxf(v)]];
+            if (colTot) rows.push(['占该列', (v / colTot * 100).toFixed(1) + '%']);
             out += '<rect x="' + (x - bw / 2).toFixed(1) + '" y="' + (y0 - hh).toFixed(1) + '" width="' + bw.toFixed(1) +
-              '" height="' + hh.toFixed(1) + '" fill="' + palColor(+mi) + '" fill-opacity="0.86">' +
-              '<title>' + (day ? k + ':00' : k) + ' · ' + esc(D.models[+mi] || '未知') + ' ' + nxf(v) + ' tokens' +
-              (colTot ? ' · 占该列 ' + (v / colTot * 100).toFixed(1) + '%' : '') + '</title></rect>';
+              '" height="' + hh.toFixed(1) + '" fill="' + palColor(+mi) + '" fill-opacity="0.86"' + tipAttr(rows) + '></rect>';
             y0 -= hh;
           }
         });
@@ -1107,6 +1114,20 @@
         this.tip.y = y;
       },
       tipOff() { this.tip.on = false; },
+      /* 图表是 v-html 拼出来的，逐个元素绑事件成本高；
+         在容器上委托：命中带 data-tip 的元素就转成自绘浮层。 */
+      hvOn(e) {
+        let el = e.target;
+        while (el && el !== e.currentTarget) {
+          if (el.getAttribute && el.getAttribute('data-tip')) break;
+          el = el.parentNode;
+        }
+        if (!el || el === e.currentTarget) { this.tipOff(); return; }
+        let rows;
+        try { rows = JSON.parse(el.getAttribute('data-tip')); } catch (_) { this.tipOff(); return; }
+        if (!rows || !rows.length) { this.tipOff(); return; }
+        this.tipOn(e, '', rows);
+      },
 
       agentIndex(k) {
         const i = AG.findIndex(x => x.k === k);
@@ -1119,15 +1140,22 @@
         const p = n => String(n).padStart(2, '0');
         return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
       },
+      /* 悬停介绍用 Skill 自身信息（名称 / 简介 / 版本 / 安装时间 / 来源），
+         不再混入调用统计；调用量在榜单行右侧与详情弹窗里看。 */
       skillTip(s) {
-        return [
-          ['调用次数', nxf(s.n) + ' 次'],
-          ['覆盖会话', s.sess + ' 个'],
-          ['涉及请求', s.req + ' 次'],
-          ['涉及请求 Token', s.tokN ? nxf(s.tok) : '无数据'],
-          ['最近使用', this.skTime(s.last)],
-          ['Agent', (s.ags && s.ags.length ? s.ags : [s.a]).map(i => this.agentName(i)).join('、')],
+        const info = this.skillInfo(s.name);
+        if (!info) {
+          return [['名称', s.name], ['简介', '本机未找到该 Skill 的定义文件'], ['Agent', this.agentName(s.a)]];
+        }
+        const desc = info.desc || info.descEn || '该 Skill 未提供描述';
+        const rows = [
+          ['名称', info.name || s.name],
+          ['简介', desc.length > 90 ? desc.slice(0, 90) + '…' : desc],
         ];
+        if (info.ver) rows.push(['版本', info.ver]);
+        if (info.inst) rows.push(['安装时间', info.inst]);
+        if (info.src) rows.push(['来源', info.src]);
+        return rows;
       },
       /* 按调用名查本机 Skill 元信息；`superpowers:brainstorming` 这类降级取冒号后的短名 */
       skillInfo(name) {
@@ -1445,20 +1473,20 @@
       <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="单次请求分布" icon="Histogram" :description="distCap"
           @fullscreen-change="v => onFs('dist', v)">
-          <div class="tk-svgwrap" v-html="distHtml"></div>
+          <div class="tk-svgwrap" v-html="distHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
-          <div class="tk-heatbox" v-html="heatHtml"></div>
+          <div class="tk-heatbox" v-html="heatHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row">
         <wd-panel fullscreenable :title="isDayMode ? '小时用量构成' : '每日用量构成'" icon="DataLine" description="堆叠=模型 · 点下方卡片高亮单模型"
           @fullscreen-change="v => onFs('daily', v)">
-          <div class="tk-svgwrap" v-html="dailyHtml"></div>
+          <div class="tk-svgwrap" v-html="dailyHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
           <div class="tk-top5">
             <span v-for="m in dailyTop5" :key="m.i" class="tk-top5__item" :class="{ 'is-on': m.on }" :data-dm="m.i"
               @click="onModelPick($event)"
@@ -1493,7 +1521,7 @@
           <li v-for="(s, i) in skillRank.rows" :key="s.name" class="tk-rank__row"
             @mouseenter="tipOn($event, s.name, skillTip(s))" @mousemove="tipMove" @mouseleave="tipOff">
             <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
-            <span class="tk-rank__name tk-rank__name--link" :title="s.name" role="button" tabindex="0"
+            <span class="tk-rank__name tk-rank__name--link" role="button" tabindex="0"
               @click.stop="openSkill(s)" @keydown.enter.prevent="openSkill(s)">{{ s.name }}</span>
             <span class="tk-rank__bar"><i :style="{ width: ratio(s.n, skillRank.max) }"></i></span>
             <span class="tk-rank__val">{{ s.n }} 次</span>
@@ -1632,7 +1660,7 @@
           <li v-for="(s, i) in skillRank.rows" :key="s.name" class="tk-rank__row"
             @mouseenter="tipOn($event, s.name, skillTip(s))" @mousemove="tipMove" @mouseleave="tipOff">
             <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
-            <span class="tk-rank__name tk-rank__name--link" :title="s.name" role="button" tabindex="0"
+            <span class="tk-rank__name tk-rank__name--link" role="button" tabindex="0"
               @click.stop="openSkill(s)" @keydown.enter.prevent="openSkill(s)">{{ s.name }}</span>
             <span class="tk-rank__bar"><i :style="{ width: ratio(s.n, skillRank.max) }"></i></span>
             <span class="tk-rank__val">{{ s.n }} 次</span>
@@ -1741,14 +1769,14 @@
 
       <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
-          <div class="tk-heatbox" v-html="heatHtml"></div>
+          <div class="tk-heatbox" v-html="heatHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row">
         <wd-panel fullscreenable :title="isDayMode ? '小时用量构成' : '每日用量构成'" icon="DataLine" description="堆叠=模型 · 点下方卡片高亮单模型"
           @fullscreen-change="v => onFs('daily', v)">
-          <div class="tk-svgwrap" v-html="dailyHtml"></div>
+          <div class="tk-svgwrap" v-html="dailyHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
           <div class="tk-top5">
             <span v-for="m in dailyTop5" :key="m.i" class="tk-top5__item" :class="{ 'is-on': m.on }" :data-dm="m.i"
               @click="onModelPick($event)"
@@ -1826,6 +1854,7 @@
       </p>
       <div class="tk-sk-dialog__tags" v-if="skDlg.info">
         <span class="tk-sk-dialog__tag" v-if="skDlg.info.ver">版本 {{ skDlg.info.ver }}</span>
+        <span class="tk-sk-dialog__tag" v-if="skDlg.info.inst">安装时间 {{ skDlg.info.inst }}</span>
         <span class="tk-sk-dialog__tag" v-if="skDlg.info.src">来源 {{ skDlg.info.src }}</span>
         <span class="tk-sk-dialog__tag" v-if="skDlg.info.off">已禁用</span>
         <span class="tk-sk-dialog__tag" v-if="skDlg.info.tools">允许工具 {{ toolsText(skDlg.info.tools) }}</span>

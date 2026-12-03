@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import re
+from datetime import datetime
 
 HOME = os.path.expanduser('~')
 CACHE = os.path.join(HOME, '.workbuddy', '.skill-list-cache.json')
@@ -29,9 +30,19 @@ MAX_DEPTH = 6          # plugins 目录层级较深，但再深基本是 node_mo
 SKIP_DIRS = ('node_modules', '.git', '__pycache__')
 
 
+def _inst(path):
+    """安装时间：优先取文件创建时间（Windows 上 st_ctime 即创建时间），失败退回修改时间。"""
+    try:
+        st = os.stat(path)
+        return datetime.fromtimestamp(st.st_ctime).strftime('%Y-%m-%d')
+    except Exception:
+        return None
+
+
 def _info(name, desc='', desc_en='', ver=None, src=None, path=None, tools=None, off=None):
     return {'name': name or '', 'desc': desc or '', 'descEn': desc_en or '',
-            'ver': ver, 'src': src, 'path': path, 'tools': tools, 'off': bool(off)}
+            'ver': ver, 'src': src, 'path': path, 'tools': tools, 'off': bool(off),
+            'inst': _inst(path) if path else None}
 
 
 def _frontmatter(path):
