@@ -12,3 +12,6 @@ temp/
 
 # 本地开发记忆
 .workbuddy/
+
+# 生成产物：含本机真实用量数据，不入库
+token-dashboard.html

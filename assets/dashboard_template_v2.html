@@ -123,6 +123,8 @@ html,body{margin:0;padding:0;height:100%;}
    「模型排行应默认高度、与左侧对齐」就是这个）。等高不等于内容被拉伸——
    面板内部用 flex 把正文撑开、内容留在顶部，视觉上仍是自然高度，只是边框对齐。 */
 .tk-row{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:10px;align-items:stretch;}
+/* 独占一行的面板（热力图等需要横向铺开的图） */
+.tk-row--full{grid-template-columns:minmax(0,1fr);}
 .tk-row > .wd-panel{display:flex;flex-direction:column;height:100%;}
 .tk-row > .wd-panel .wd-panel__content{flex:1;min-height:0;}
 .tk-row > .wd-panel .wd-panel__content-inner{display:flex;flex-direction:column;min-height:0;}
@@ -240,16 +242,16 @@ html,body{margin:0;padding:0;height:100%;}
 .tk-heatbox{width:100%;min-width:0;}
 .tk-heat{width:100%;padding:2px 0;}
 /* 单日 24 行较长，限高滚动；多日只有 7 行，直接铺满 */
-.tk-heat--day{max-height:240px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
-.tk-heat__row{display:flex;align-items:center;gap:3px;margin-bottom:2px;min-width:0;}
-.tk-heat__row--head{margin-bottom:3px;}
-.tk-heat__lab{flex:0 0 42px;font-size:10px;color:var(--el-text-color-secondary);
+.tk-heat--day{max-height:340px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
+.tk-heat__row{display:flex;align-items:center;gap:3px;margin-bottom:3px;min-width:0;}
+.tk-heat__row--head{margin-bottom:4px;}
+.tk-heat__lab{flex:0 0 48px;font-size:10px;color:var(--el-text-color-secondary);
   font-variant-numeric:tabular-nums;}
-.tk-heat__q{flex:1 1 0;min-width:0;font-size:10px;line-height:1.4;
-  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;overflow:hidden;}
+.tk-heat__q{flex:1 1 0;min-width:0;font-size:10px;line-height:1.4;text-align:center;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
 .tk-heat__row i{flex:1 1 0;height:7px;min-width:1px;border-radius:2px;display:block;}
-.tk-heat--week .tk-heat__row i{height:14px;}
-.tk-heat--day .tk-heat__row i{height:8px;}
+.tk-heat--week .tk-heat__row i{height:22px;}
+.tk-heat--day .tk-heat__row i{height:12px;}
 .tk-heat__legend{display:flex;align-items:center;gap:4px;margin-top:9px;
   font-size:10px;color:var(--el-text-color-secondary);}
 .tk-heat__legend i{width:16px;height:9px;border-radius:2px;display:block;}
@@ -427,8 +429,8 @@ html,body{margin:0;padding:0;height:100%;}
 .wd-panel.is-fullscreen .tk-rank__bar{height:9px;}
 /* 热力图：解除限高，格子加高 */
 .wd-panel.is-fullscreen .tk-heat--day{max-height:none;overflow:visible;}
-.wd-panel.is-fullscreen .tk-heat--week .tk-heat__row i{height:28px;}
-.wd-panel.is-fullscreen .tk-heat--day .tk-heat__row i{height:18px;}
+.wd-panel.is-fullscreen .tk-heat--week .tk-heat__row i{height:38px;}
+.wd-panel.is-fullscreen .tk-heat--day .tk-heat__row i{height:22px;}
 .wd-panel.is-fullscreen .tk-heat__row{gap:4px;margin-bottom:4px;}
 .wd-panel.is-fullscreen .tk-heat__lab{flex-basis:52px;font-size:12px;}
 .wd-panel.is-fullscreen .tk-heat__q{font-size:12px;}

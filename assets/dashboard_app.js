@@ -690,7 +690,7 @@
         let out = '<div class="tk-heat tk-heat--week">';
         out += '<div class="tk-heat__row tk-heat__row--head"><span class="tk-heat__lab"></span>';
         for (let h = 0; h < 24; h++) {
-          out += '<span class="tk-heat__q">' + (h % 6 === 0 ? String(h).padStart(2, '0') : '') + '</span>';
+          out += '<span class="tk-heat__q">' + String(h).padStart(2, '0') + '</span>';
         }
         out += '</div>';
         for (let w = 0; w < 7; w++) {
@@ -1442,11 +1442,14 @@
         </wd-panel>
       </section>
 
-      <section class="tk-row">
+      <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="单次请求分布" icon="Histogram" :description="distCap"
           @fullscreen-change="v => onFs('dist', v)">
           <div class="tk-svgwrap" v-html="distHtml"></div>
         </wd-panel>
+      </section>
+
+      <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
           <div class="tk-heatbox" v-html="heatHtml"></div>
         </wd-panel>
@@ -1682,7 +1685,7 @@
         </wd-panel>
       </section>
 
-      <section class="tk-row">
+      <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="会话明细" icon="ChatDotSquare"
           @fullscreen-change="v => onFs('sess', v)"
           :description="drillSess === null ? (agentSessions.length + ' 个会话 · 点击看单条请求') : '请求明细 · 点返回'">
@@ -1734,7 +1737,9 @@
           </el-table>
           <el-empty v-if="drillSess !== null && !agentSessReqs().length" description="该会话在当前窗口无请求" :image-size="56" />
         </wd-panel>
+      </section>
 
+      <section class="tk-row tk-row--full">
         <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
           <div class="tk-heatbox" v-html="heatHtml"></div>
         </wd-panel>
