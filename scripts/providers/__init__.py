@@ -16,7 +16,7 @@
 import os
 import sys
 
-from . import claude, codex, dsh, qoder, trae_native, workbuddy
+from . import claude, codebuddy, codex, dsh, qoder, trae_native, workbuddy
 from .factory import AdapterFactory
 
 # ---- 注册内置适配器（唯一需要改的清单）----
@@ -26,6 +26,8 @@ def build_factory():
     """构造一个已注册全部内置适配器的工厂。测试可拿它加/减注册项，不污染全局。"""
     f = AdapterFactory()
     f.register('workbuddy', workbuddy.WorkBuddy, {'root': workbuddy.WORKBUDDY_ROOT})
+    # CodeBuddy CLI 与 WorkBuddy 同源，转录格式一致，解析复用 WorkBuddy
+    f.register('codebuddy', codebuddy.CodeBuddy, {'root': codebuddy.CODEBUDDY_ROOT})
     f.register('dsh', dsh.DSH, {'root': dsh.DSH_ROOT})
     f.register('codex', codex.Codex, {'root': codex.CODEX_ROOT})
     f.register('claude', claude.ClaudeCode, {'root': claude.CLAUDE_ROOT})

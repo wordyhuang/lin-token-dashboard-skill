@@ -3,6 +3,7 @@
 
 支持自动探测的 agent：
     WorkBuddy   ~/.workbuddy/projects/**/*.jsonl        （请求级 usage + 真实积分）
+    CodeBuddy   ~/.codebuddy/projects/**/*.jsonl        （与 WorkBuddy 同格式；按官方文档实现，待实机验证）
     DSH         ~/.dsh/sessions/**/session.v4.jsonl.zstd （请求级 usage，无积分字段）
     Codex       ~/.codex/sessions/**/rollout-*.jsonl     （累计 usage，差分后得请求级）
     Claude Code ~/.claude/projects/**/*.jsonl            （请求级 usage，缓存独立字段）
@@ -79,7 +80,8 @@ def main():
     ap.add_argument('--archive-dir', default=None,
                     help='另存目录（默认 <输出文件所在目录>/history）')
     ap.add_argument('--projects', default=None, help='覆盖 WorkBuddy 日志目录（默认 ~/.workbuddy/projects）')
-    ap.add_argument('--only', default=None, help='只采集指定 agent，逗号分隔：workbuddy,dsh,codex,claude,trae')
+    ap.add_argument('--only', default=None,
+                    help='只采集指定 agent，逗号分隔：workbuddy,codebuddy,dsh,codex,claude,qoder,qoder-cn,trae')
     ap.add_argument('--template', default=os.path.join(os.path.dirname(HERE), 'assets', TEMPLATE_NAME),
                     help='HTML 模板路径（默认 ../assets/%s）' % TEMPLATE_NAME)
     ap.add_argument('--offline', action='store_true', help='跳过联网抓价，只用本地缓存与内置表')
@@ -110,7 +112,7 @@ def main():
 
     if not records and not sessions:
         print('未发现任何 agent 日志。已尝试：%s\n'
-              '请确认本机至少使用过 WorkBuddy / DSH / Codex / Claude Code / Trae 之一。'
+              '请确认本机至少使用过 WorkBuddy / CodeBuddy / DSH / Codex / Claude Code / Qoder / Trae 之一。'
               % '、'.join(m['label'] for m in meta.values()), file=sys.stderr)
         raise SystemExit(2)
 

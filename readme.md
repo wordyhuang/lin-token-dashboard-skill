@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 |---|---|
 | 创建时间 | 2026-12-03 11:20:18 |
-| 最后修改时间 | 2026-12-03 11:23:17 |
-| 当前版本 | V_1.1 |
-| 适用对象 | 使用 AI Agent（WorkBuddy / DSH / Trae / Codex / Claude Code / Qoder）的个人开发者与小团队 |
+| 最后修改时间 | 2026-12-03 21:25:19 |
+| 当前版本 | V_1.2 |
+| 适用对象 | 使用 AI Agent（WorkBuddy / CodeBuddy / DSH / Trae / Codex / Claude Code / Qoder）的个人开发者与小团队 |
 | 核心目标 | 把多个 AI Agent 的真实 Token 消耗汇总成一张可离线查看的单文件看板，用于用量追踪与成本审计 |
 | 文档简述 | 说明项目定位、支持范围、运行方式、目录结构、数据口径与扩展方法 |
 
@@ -51,8 +51,9 @@
 | Agent | 接入方式 | 数据源 | Token 能力 | 积分 |
 |---|---|---|---|---|
 | **WorkBuddy** | 内置适配器 | `~/.workbuddy/projects/**/*.jsonl` | 请求级 | ✅ 真实 |
+| **CodeBuddy** | 内置适配器（官方文档格式） | `~/.codebuddy/projects/**/*.jsonl` | 请求级（与 WorkBuddy 同格式） | ❌ |
 | **DSH**（DeepSeek Harness） | 内置适配器 | `~/.dsh/sessions/**/session.v4.jsonl.zstd` | 请求级 | ❌ |
-| **Trae CN / SOLO** | 内置适配器（TokenTracker 队列） | `~/.tokentracker/tracker/queue.jsonl` | 30 分钟级聚合 | ❌ |
+| **Trae CN / SOLO** | 内置适配器（本地库直读） | `%APPDATA%/Trae CN/ModularData/ai-agent/database.db` | 请求级（SQLCipher 页级解密） | ❌ |
 | **Codex CLI** | 内置适配器（公开格式） | `~/.codex/sessions/**/rollout-*.jsonl` | 累计值差分后请求级 | ❌ |
 | **Claude Code** | 内置适配器（公开格式） | `~/.claude/projects/**/*.jsonl` | 请求级 | ❌ |
 | **Qoder / Qoder CN** | 内置适配器（公开格式） | `%APPDATA%/<Qoder\|QoderCN>/SharedClientCache/cache/db/local.db` | IDE 数据库请求级 | ❌ |
@@ -60,6 +61,7 @@
 补充说明：
 
 - Trae 的 token 直接读本地 SQLCipher 库（`ModularData/ai-agent/database.db`），按 B-tree 页级解密，请求级，**不依赖 TokenTracker**。
+- CodeBuddy 与 WorkBuddy 同属一条 CLI 产品线，项目目录与转录格式一致，解析逻辑复用 WorkBuddy；按官方文档实现，本机尚未产生会话，首次实机使用后建议核对数值。
 - `scripts/providers/trae_native.py` 是默认注册的 Trae 适配器；`trae_db.py`（Node 桥接）与 `trae.py`（仅会话）为可选降级方案。
 - 各 Agent 的日志字段位置与口径陷阱详见 [providers.md](references/providers.md)。
 
@@ -94,7 +96,7 @@ python scripts/gen_dashboard.py --out token-dashboard.html --archive
 | `--archive` | 生成后按日期另存快照到 `history/`，同日多次运行自动加 `-2`、`-3` 后缀 |
 | `--archive-dir <目录>` | 自定义快照目录（默认 `<输出文件所在目录>/history`） |
 | `--projects <目录>` | 覆盖 WorkBuddy 日志目录（默认 `~/.workbuddy/projects`） |
-| `--only <agent列表>` | 只采集指定 Agent，逗号分隔，如 `workbuddy,dsh,trae` |
+| `--only <agent列表>` | 只采集指定 Agent，逗号分隔，如 `workbuddy,codebuddy,dsh,trae` |
 | `--offline` | 跳过联网抓价，只用本地缓存/内置表 |
 | `--json-data <路径>` | 只导出采集数据 JSON，不渲染 HTML（排查数据问题用） |
 | `--template <路径>` | 指定其他模板文件（仅影响 `--ui legacy`） |
@@ -126,6 +128,7 @@ LinTokenDashboardSkill/
 │       ├── base.py                 UsageAdapter 抽象基类、统一记录结构、工具函数
 │       ├── factory.py              AdapterFactory 工厂（注册 / 造实例 / only 过滤）
 │       ├── workbuddy.py            WorkBuddy 适配器
+│       ├── codebuddy.py            CodeBuddy 适配器（复用 WorkBuddy 解析，官方文档格式）
 │       ├── dsh.py                  DSH 适配器
 │       ├── codex.py                Codex CLI 适配器
 │       ├── claude.py               Claude Code 适配器
@@ -213,11 +216,17 @@ def build_factory():
 - **「请求」指标口径**：KPI 中的「请求」实际是 LLM 调用次数；真实用户请求需按 `conversationRequestId` 去重。
 - **AI 耗时采样偏少**：只有日志中带完整发送/结束时间的请求才计入，属日志本身限制。
 - **Trae 精度**：`trae_native.py` 为请求级（逐 turn），约 9 秒/次；旧 `trae_db.py` 仍可作为可选降级。
-- **公开格式适配器**：Codex CLI、Claude Code、Qoder / Qoder CN 按公开格式实现，首次在真实环境使用后建议核对数值。
+- **公开格式适配器**：Codex CLI、Claude Code、Qoder / Qoder CN 按公开格式实现，首次在真实环境使用后建议核对数值；CodeBuddy 按官方目录与转录格式实现（本机无会话数据，未实机验证）。
 - **抓取链路脆弱**：官网结构改版会导致实时抓价失效，脚本会降级到缓存/内置表，此时单价/倍率来源标注会显示「本地缓存」。
 - **无秒级实时**：每次运行全量重采并覆盖写出单个 HTML；如需每次打开现算，需另建本地常驻服务，不在本脚本范围内。
 
 ## 版本记录
+
+### V_1.2（2026-12-03）
+
+- 新增 CodeBuddy 适配器（`scripts/providers/codebuddy.py`）：读取 `~/.codebuddy/projects/**/*.jsonl`，复用 WorkBuddy 解析；按官方文档实现，本机未产生会话，待实机验证。
+- 修正 Trae 支持行：数据源改为本地 SQLCipher 库直读（请求级），移除已废弃的 TokenTracker 队列描述。
+- 同步支持表、目录树、已知限制与参数说明。
 
 ### V_1.1（2026-12-03）
 

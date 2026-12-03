@@ -1,9 +1,9 @@
 ---
 name: lin-token-dashboard
 display_name: Token 消耗看板（Lin）
-description: 扫描本机所有主流 AI Agent（WorkBuddy / DSH / Codex / Claude Code / Trae）的日志与本地用量队列，生成跨 Agent Token 消耗看板（单文件离线 HTML，含跨 Agent 对比、KPI / 热力图 / 0-24 时分布 / 项目排行 / 三级下钻，桌面与手机自适应）。Trae 直接解密本地 SQLCipher 库读取逐请求用量（无需 TokenTracker）。当用户想查看自己的 token 用量、消耗统计、成本审计、多 Agent 用量对比时使用，例如"看看我的 token 用量""token 审计""生成本月消耗看板""各个 agent 用了多少"。
+description: 扫描本机所有主流 AI Agent（WorkBuddy / CodeBuddy / DSH / Codex / Claude Code / Trae）的日志与本地用量队列，生成跨 Agent Token 消耗看板（单文件离线 HTML，含跨 Agent 对比、KPI / 热力图 / 0-24 时分布 / 项目排行 / 三级下钻，桌面与手机自适应）。Trae 直接解密本地 SQLCipher 库读取逐请求用量（无需 TokenTracker）。当用户想查看自己的 token 用量、消耗统计、成本审计、多 Agent 用量对比时使用，例如"看看我的 token 用量""token 审计""生成本月消耗看板""各个 agent 用了多少"。
 agent_created: true
-version: 2.0.0
+version: 2.1.0
 author: wordyhuang
 ---
 
@@ -11,7 +11,7 @@ author: wordyhuang
 
 扫描本机所有主流 AI Agent 的会话日志，生成一张请求级真实 usage 的 Token 消耗看板。单文件自包含 HTML，离线可看，无外部依赖，桌面与手机自适应。
 
-**支持范围（真实能力，不是承诺）**：WorkBuddy、DSH 请求级 token 实测可读；Codex CLI、Claude Code 按公开格式实现（本机未装，模拟数据验证）；Qoder / Qoder CN 的 IDE 数据库有完整 token（`chat_message.token_info`，prompt 含缓存），CLI 与桌面端转录按 credits 计费、token 全 0 只贡献会话（本机未装，模拟数据验证）；Trae 的 token 存在本地 SQLCipher 库 `ModularData/ai-agent/database.db`，由 `trae_native.py` 按 B-tree 页级解密直读（请求级，6.2 亿 token / 621 会话），不依赖 TokenTracker。详细格式与口径见 `references/providers.md`。
+**支持范围（真实能力，不是承诺）**：WorkBuddy、DSH 请求级 token 实测可读；CodeBuddy 与 WorkBuddy 同属一条 CLI 产品线，按官方目录与转录格式实现（复用 WorkBuddy 解析，本机尚未产生会话，待实机验证）；Codex CLI、Claude Code 按公开格式实现（本机未装，模拟数据验证）；Qoder / Qoder CN 的 IDE 数据库有完整 token（`chat_message.token_info`，prompt 含缓存），CLI 与桌面端转录按 credits 计费、token 全 0 只贡献会话（本机未装，模拟数据验证）；Trae 的 token 存在本地 SQLCipher 库 `ModularData/ai-agent/database.db`，由 `trae_native.py` 按 B-tree 页级解密直读（请求级，6.2 亿 token / 621 会话），不依赖 TokenTracker。详细格式与口径见 `references/providers.md`。
 
 ## 执行步骤
 
@@ -21,7 +21,7 @@ author: wordyhuang
    python <skill目录>/scripts/gen_dashboard.py --out <工作区>/token-dashboard.html
    ```
 
-   - 默认输出 `token-dashboard.html` 到当前目录。脚本自动探测本机装了哪些 agent，逐个采集；只找到会话无 token 的 agent（Trae）会标注「无 token 数据」，不拿 0 冒充。
+   - 默认输出 `token-dashboard.html` 到当前目录。脚本自动探测本机装了哪些 agent，逐个采集；探测到会话但无 token 的 agent 会标注「无 token 数据」，不拿 0 冒充。
    - Python 3.8+，默认仅标准库。DSH 的 zstd 日志在 Python 3.14+ 用标准库 `compression.zstd`；3.8–3.13 需 `pip install zstandard`，否则跳过 DSH 并提示。
    - 一个 agent 都没找到时脚本报错退出，告知用户本机可能未使用过任何受支持的 agent。
 
@@ -45,6 +45,7 @@ scripts/gen_dashboard.py   主入口：多 agent 采集 → 定价 → 聚合 �
 scripts/providers/         适配器目录，一个 agent 一个适配器（Adapter 模式）
   base.py                  UsageAdapter 抽象基类 + 统一记录结构 + 工具函数（口径/时间/zstd）
   workbuddy.py             WorkBuddy（实测）
+  codebuddy.py             CodeBuddy（官方文档格式，复用 WorkBuddy 解析，本机未产生会话）
   dsh.py                   DSH（实测，zstd 解压）
   codex.py                 Codex CLI（公开格式，累计值差分）
   claude.py                Claude Code（公开格式，缓存三字段）
@@ -76,7 +77,7 @@ scripts/*.json             离线缓存（倍率 / 牌价 / 会员单价）
 | `--archive` | 生成后按日期另存一份快照到 `history/` 目录（默认在输出文件同级），同日多次运行自动加 `-2`、`-3` 后缀不覆盖。想留历史趋势用这个 |
 | `--archive-dir <目录>` | 自定义快照目录（默认 `<输出文件所在目录>/history`） |
 | `--projects <目录>` | 覆盖 WorkBuddy 日志目录（默认 `~/.workbuddy/projects`） |
-| `--only <agent列表>` | 只采指定 agent，逗号分隔，如 `workbuddy,dsh` |
+| `--only <agent列表>` | 只采指定 agent，逗号分隔，如 `workbuddy,codebuddy,dsh` |
 | `--offline` | 跳过全部联网抓取，只用本地缓存/内置表（断网或不想等抓取时用） |
 | `--json-data <路径>` | 只导出采集数据 JSON，不渲染 HTML（排查数据问题用） |
 | `--template <路径>` | 指定其他模板文件 |
@@ -125,9 +126,9 @@ scripts/*.json             离线缓存（倍率 / 牌价 / 会员单价）
 
 ## 数据与口径说明
 
-- **数据源**：自动探测所有受支持 agent 的日志（位置与格式见 `references/providers.md`）。WorkBuddy 取 `providerData.rawUsage / usage`；深层子代理日志自动归属父会话。DSH 解压 zstd 取 `data.usage`；Codex 对累计 token 做差分；Claude Code 汇总缓存三字段。
+- **数据源**：自动探测所有受支持 agent 的日志（位置与格式见 `references/providers.md`）。WorkBuddy 取 `providerData.rawUsage / usage`；深层子代理日志自动归属父会话。CodeBuddy 与 WorkBuddy 同格式，复用同一套解析。DSH 解压 zstd 取 `data.usage`；Codex 对累计 token 做差分；Claude Code 汇总缓存三字段。
 - **统一口径**：`it` = 总输入含缓存，`ch` 是其中命中部分（不额外加到 `tt`）。DSH 的 `inputTokens` 是未命中部分，Claude Code 的 `input_tokens` 不含缓存，两者都在采集器里归一化；漏掉这步缓存命中率必错。
-- **积分口径**：只有 WorkBuddy 有逐请求真实 `credit`；其他 agent 一律 `None`，看板显示「—」，不用估算值冒充。这是成本审计的底线。
+- **积分口径**：只有 WorkBuddy 有逐请求真实 `credit`；其他 agent 一律 `None`，看板显示「—」，不用估算值冒充（CodeBuddy 复用该解析，若日志带 `credit` 会照实采集，本机暂无样本）。这是成本审计的底线。
 - **模型名归一化**：日志里同一模型存在多种写法（`glm-5-3-flash` 与 `glm-5.3-flash`），`base.norm_model` 把「数字-数字」之间的连字符改成点，与官方价目/倍率表对齐。不做这步会导致同一模型被拆成多行、且倍率/牌价全部落到兜底值。
 - **使用工具**：统计 `function_call` / `tool_use` / `tool/call` 的工具名去重数，随窗口过滤。旧版因 session id 截断长度不一致（采集器截 8 位、聚合层按 10 位匹配）导致工具统计永远为 0，已修。
 - **Skill 使用**：采集器把 `Skill` 工具调用（WorkBuddy `function_call`、Claude `tool_use`、DSH `tool/call`）的参数解析成 Skill 名称，产出 `_skills` 事件（含秒级时间、会话、请求 ID、Agent 索引）。聚合在前端按窗口与 Agent 过滤后排行，口径为调用次数；面板右侧「涉及请求 Token」是该 Skill 被调用请求的整请求消耗，同一请求含多个 Skill 会重复计，**仅供参考、不可相加**。Claude Code 若安装同样统计；Trae 的 SQLCipher 库只投影 token/模型/时间，不含 Skill 明细。

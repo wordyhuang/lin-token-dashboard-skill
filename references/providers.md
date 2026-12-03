@@ -25,6 +25,7 @@
 | Agent | 本机 | 日志位置 | token | 积分 | 耗时 | 状态 |
 |---|---|---|---|---|---|---|
 | **WorkBuddy** | ✅ | `~/.workbuddy/projects/**/*.jsonl` | ✅ 请求级 | ✅ 真实 | ⚠️ 部分 | 实测通过，22,719 条 |
+| **CodeBuddy** | ⚠️ 仅登录态 | `~/.codebuddy/projects/**/*.jsonl` | ✅ 请求级（与 WorkBuddy 同格式） | ❌ | — | 按官方文档实现，复用 WorkBuddy 解析；本机未产生会话，待实机验证 |
 | **DSH** (DeepSeek Harness) | ✅ | `~/.dsh/sessions/**/session.v4.jsonl.zstd` | ✅ 请求级 | ❌ | ✅ step 级 | 实测通过，13 条 |
 | **Trae CN / SOLO** | ✅ | `%APPDATA%/<app>/ModularData/ai-agent/database.db`（SQLCipher） | ✅ 请求级（本地直读） | ❌ | ❌ | 实测：6.2 亿 token / 6942 turn / 621 会话 |
 | **Codex CLI** | ❌ 未装 | `~/.codex/sessions/**/rollout-*.jsonl` | ✅ 累计差分 | ❌ | ❌ | 按公开格式实现，模拟数据验证通过 |
@@ -85,6 +86,21 @@ Trae 把每次 turn 的 usage 写进 `%APPDATA%/<Trae CN|TRAE SOLO CN>/ModularDa
 - 缓存写入：`prompt_cache_write_tokens` / `cache_creation_input_tokens`
 
 **耗时口径**：一个用户请求（cid）会产生多条 LLM 调用（多 step），共享同一个 `client_send_time`。耗时 = 该 cid 最后一条记录 timestamp − client_send_time，只挂在最后一条上，避免多 step 重复计时放大。实测只有 84 个请求带完整时间字段，所以耗时采样偏少——这是日志本身限制，不是 bug。
+
+### CodeBuddy（官方文档格式，本机无会话）
+
+```
+~/.codebuddy/
+  projects/<workspace-slug>/<session-id>.jsonl   会话转录（token 来源）
+  projects/<workspace-slug>/<session-id>/tool-results/
+  sessions/     活跃会话运行时副本（与转录重复，不读）
+  plans/ logs/ traces/                            计划、日志、OpenTelemetry
+```
+
+- 官方文档：`https://www.codebuddy.ai/docs/zh/cli/codebuddy-dir`（目录职责）、`https://www.codebuddy.ai/docs/zh/cli/cli-reference`（清理命令会动 `projects/` 与 `history.jsonl`）。
+- CodeBuddy 与 WorkBuddy 同属一条 CLI 产品线，项目目录与转录格式一致，`scripts/providers/codebuddy.py` 直接继承 `WorkBuddy` 的 `detect/collect`，只把根目录换成 `~/.codebuddy/projects`。
+- 字段同 WorkBuddy：`providerData.rawUsage` 请求级 usage，`providerData.usage` 的 `inputTokens/outputTokens` 兜底；`context-usage`、`function_call`、`ai-title` 同样可用。口径 `it = prompt_tokens（含缓存）`，`ch/cw/th` 均为其子集。
+- 本机状态：`~/.codebuddy` 下只有 `diagnostics/ logs/ skills/ settings.json`，**没有 `projects/`**，因此采集结果为 0 条记录、0 个会话，状态 `absent`。首次在有会话的机器上跑通后需核对数值。
 
 ### DSH（实测）
 
