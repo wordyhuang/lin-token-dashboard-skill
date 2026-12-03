@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 |---|---|
 | 创建时间 | 2026-12-03 11:20:18 |
-| 最后修改时间 | 2026-12-03 23:10:25 |
-| 当前版本 | V_1.3 |
+| 最后修改时间 | 2026-12-03 23:12:39 |
+| 当前版本 | V_1.4 |
 | 适用对象 | 使用 AI Agent（WorkBuddy / CodeBuddy / DSH / Trae / Codex / Claude Code / Qoder）的个人开发者与小团队 |
 | 核心目标 | 把多个 AI Agent 的真实 Token 消耗汇总成一张可离线查看的单文件看板，用于用量追踪与成本审计 |
 | 文档简述 | 说明项目定位、支持范围、运行方式、目录结构、数据口径与扩展方法 |
@@ -40,11 +40,16 @@
 
 按下面对应的一整段提示词，直接粘给正在使用的 AI Agent，让它把本 Skill 装进对应目录并跑通一次。提示词里已包含来源地址、目标目录约定与冒烟验证步骤。
 
+来源地址（两个仓库内容一致，GitHub 不可达时用 Gitee 备用）：
+
+- 主地址：`https://github.com/wordyhuang/lin-token-dashboard-skill.git`
+- 备用地址：`https://gitee.com/wordy_huang/lin-token-dashboard-skill.git`
+
 **Trae CN / Trae 国际 / WorkBuddy / DSH**
 
 ```text
 请把 Skill 安装到本机的全局 skills 目录，步骤：
-1. 克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录；
+1. 克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录；若该地址连不上，改用备用地址 https://gitee.com/wordy_huang/lin-token-dashboard-skill.git（两个仓库内容一致）；
 2. 删除克隆产生的 .git 目录，把整个目录搬到本产品的 skills 根目录，目录名固定为 lin-token-dashboard（Trae CN 用 ~/.trae-cn/skills/，Trae 国际用 ~/.trae/skills/，WorkBuddy 用 ~/.workbuddy/skills/，DSH 用 ~/.dsh/skills/）；
 3. 校验 SKILL.md 存在、frontmatter 的 name 与目录名一致；
 4. 用脚本跑一次冒烟：python <安装目录>/scripts/gen_dashboard.py --out <当前工作区>/token-dashboard.html --quiet，报告合计 Token、会话数与采集到的 Agent 列表；
@@ -54,16 +59,18 @@
 **Claude Code / Codex CLI**
 
 ```text
-请安装 Skill「lin-token-dashboard」：克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录，去掉 .git 后整体移动到本产品的 skills 目录（Claude Code 默认 ~/.claude/skills/，其他产品用各自的 skills 目录），目录名固定为 lin-token-dashboard。完成后校验 SKILL.md 的 frontmatter name 与目录名一致，并运行 python <安装目录>/scripts/gen_dashboard.py --out token-dashboard.html --quiet 确认能生成看板。不要修改仓库内文件内容；目标目录已存在时先询问是否覆盖。
+请安装 Skill「lin-token-dashboard」：克隆 https://github.com/wordyhuang/lin-token-dashboard-skill.git 到临时目录（连不上时改用备用地址 https://gitee.com/wordy_huang/lin-token-dashboard-skill.git），去掉 .git 后整体移动到本产品的 skills 目录（Claude Code 默认 ~/.claude/skills/，其他产品用各自的 skills 目录），目录名固定为 lin-token-dashboard。完成后校验 SKILL.md 的 frontmatter name 与目录名一致，并运行 python <安装目录>/scripts/gen_dashboard.py --out token-dashboard.html --quiet 确认能生成看板。不要修改仓库内文件内容；目标目录已存在时先询问是否覆盖。
 ```
 
 **手动安装（任意环境）**
 
 ```bash
+# 主地址
 git clone --depth 1 https://github.com/wordyhuang/lin-token-dashboard-skill.git <本产品 skills 目录>/lin-token-dashboard
-```
 
-国内网络访问 GitHub 困难时，可换用镜像地址 `https://gitee.com/wordy_huang/lin-token-dashboard-skill.git`，两个仓库内容一致。
+# 备用地址（GitHub 不可达时）
+git clone --depth 1 https://gitee.com/wordy_huang/lin-token-dashboard-skill.git <本产品 skills 目录>/lin-token-dashboard
+```
 
 验证装好没有：
 
@@ -259,6 +266,12 @@ def build_factory():
 - **无秒级实时**：每次运行全量重采并覆盖写出单个 HTML；如需每次打开现算，需另建本地常驻服务，不在本脚本范围内。
 
 ## 版本记录
+
+### V_1.4（2026-12-03）
+
+- 在「安装提示词」中补充 Gitee 备用地址，主地址与备用地址并列列出，两仓库内容一致。
+- 各 Agent 提示词均加入「主地址连不上时改用备用地址」的回退说明。
+- 手动安装命令改为主地址、备用地址两条。
 
 ### V_1.3（2026-12-03）
 
