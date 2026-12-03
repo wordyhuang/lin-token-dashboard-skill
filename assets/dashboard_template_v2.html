@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Token 消耗看板</title>
+<!-- 内嵌依赖：Vue3 / Element Plus / Icons / WorkDesktop（离线单文件，无需联网） -->
+<!--__CSS__-->
+<style>
+html,body{margin:0;padding:0;height:100%;}
+#app{height:100vh;}
+
+/* ============ 骨架：左侧自建侧边栏 + 右侧内容区 ============
+   工作台页不需要 wd-station 外框架；wd-panel 只作内容容器。 */
+.tk-app{display:flex;height:100vh;overflow:hidden;background:var(--el-bg-color-page);}
+
+/* ---- 侧边栏 ---- */
+.tk-side{flex:0 0 236px;min-width:0;display:flex;flex-direction:column;
+  background:var(--el-fill-color-lighter);border-right:1px solid var(--el-border-color-lighter);}
+.tk-side__brand{flex:0 0 auto;display:flex;align-items:center;gap:9px;
+  padding:14px 14px 12px;border-bottom:1px solid var(--el-border-color-extra-light);}
+.tk-side__mark{flex:0 0 auto;width:20px;height:20px;border-radius:5px;
+  background:linear-gradient(135deg,var(--el-color-primary),var(--el-color-primary-light-3));}
+.tk-side__title{font-size:13.5px;font-weight:600;line-height:1.35;color:var(--el-text-color-primary);}
+.tk-side__sub{font-size:11px;line-height:1.5;color:var(--el-text-color-secondary);}
+
+.tk-side__nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 8px 12px;}
+.tk-side__item{appearance:none;-webkit-appearance:none;display:flex;align-items:center;gap:7px;
+  width:100%;box-sizing:border-box;padding:6px 9px;margin-bottom:2px;
+  border:none;border-radius:6px;background:transparent;font:inherit;text-align:left;
+  color:var(--el-text-color-regular);cursor:pointer;transition:background .15s,color .15s;}
+.tk-side__item:hover{background:var(--el-fill-color);}
+.tk-side__item.is-on{background:var(--el-color-primary-light-9);color:var(--el-color-primary);
+  font-weight:500;box-shadow:inset 2px 0 0 var(--el-color-primary);}
+.tk-side__ico{flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+  width:15px;height:15px;color:inherit;font-style:normal;}
+.tk-side__dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;}
+.tk-side__dot.is-off{background:var(--el-border-color);}
+.tk-side__name{flex:1;min-width:0;font-size:12.5px;line-height:1.5;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-side__val{flex:0 0 auto;font-size:11px;line-height:1.5;color:var(--el-text-color-secondary);
+  font-variant-numeric:tabular-nums;}
+.tk-side__val.is-dim{opacity:.62;}
+.tk-side__group{display:flex;align-items:center;justify-content:space-between;
+  padding:12px 9px 5px;font-size:11px;color:var(--el-text-color-secondary);letter-spacing:.02em;}
+.tk-side__count{font-variant-numeric:tabular-nums;opacity:.8;}
+.tk-side__more{appearance:none;-webkit-appearance:none;width:100%;box-sizing:border-box;
+  margin-top:4px;padding:5px 9px;border:1px dashed var(--el-border-color);
+  border-radius:6px;background:transparent;font:inherit;font-size:11px;
+  color:var(--el-text-color-secondary);cursor:pointer;}
+.tk-side__more:hover{color:var(--el-color-primary);border-color:var(--el-color-primary-light-5);}
+.tk-side__absent{margin-top:4px;padding:2px 0 4px;}
+.tk-side__absent-row{display:flex;align-items:center;gap:7px;padding:4px 9px;
+  font-size:11.5px;color:var(--el-text-color-secondary);}
+.tk-side__foot{flex:0 0 auto;padding:9px 14px;border-top:1px solid var(--el-border-color-extra-light);
+  font-size:11px;color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+
+/* ---- 右侧 ---- */
+.tk-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;
+  background:var(--el-bg-color-page);}
+.tk-bar{position:sticky;top:0;z-index:3;flex:0 0 auto;display:flex;align-items:center;gap:14px;
+  padding:11px 20px;background:var(--el-bg-color);border-bottom:1px solid var(--el-border-color-lighter);}
+.tk-bar__left{flex:1;min-width:0;}
+.tk-bar h1{display:flex;align-items:center;gap:7px;margin:0;font-size:15px;font-weight:600;
+  line-height:1.4;color:var(--el-text-color-primary);}
+.tk-bar p{display:flex;align-items:center;gap:8px;margin:3px 0 0;font-size:11.5px;line-height:1.5;
+  color:var(--el-text-color-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-bar__dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;}
+.tk-bar__src{min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,Consolas,monospace;font-size:11px;}
+.tk-bar__right{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
+/* 范围切换是定宽按钮组，别让 flex 把它压成竖排 */
+.tk-bar__right .el-radio-group{flex:0 0 auto;flex-wrap:nowrap;}
+
+/* 单日翻页：‹ 前一天 | 日期 | 后一天 › | 今天 */
+.tk-daynav{display:flex;align-items:center;gap:4px;flex:0 0 auto;}
+.tk-daynav__btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:3px;
+  height:24px;padding:0 7px;border:1px solid var(--el-border-color);border-radius:4px;
+  background:var(--el-bg-color);font:inherit;font-size:11.5px;line-height:1;cursor:pointer;
+  color:var(--el-text-color-regular);font-variant-numeric:tabular-nums;white-space:nowrap;
+  transition:border-color .15s,color .15s,background .15s;}
+.tk-daynav__btn:hover:not(:disabled){color:var(--el-color-primary);border-color:var(--el-color-primary-light-5);
+  background:var(--el-color-primary-light-9);}
+.tk-daynav__btn:disabled{opacity:.45;cursor:not-allowed;}
+.tk-daynav__btn > span[aria-hidden]{font-size:13px;line-height:1;}
+.tk-daynav__hint{font-size:11px;color:var(--el-text-color-secondary);}
+.tk-daynav__btn:hover:not(:disabled) .tk-daynav__hint{color:inherit;}
+.tk-daynav__btn.is-today{border-style:dashed;}
+
+/* 页面容器：限宽居中 + 垂直 gap（scenarios/09 §9.3） */
+.token-page{width:100%;box-sizing:border-box;max-width:1240px;margin:0 auto;
+  display:flex;flex-direction:column;gap:10px;padding:12px 20px 18px;}
+/* 紧凑化：抵消 wd-panel 自带外边距，收敛头部/正文留白 */
+.token-page .wd-panel{margin-bottom:0;}
+.token-page .wd-panel__header{padding:8px 14px;}
+.token-page .wd-panel__body{padding:10px 14px 12px;}
+
+/* KPI 行：总览 12 张卡 → 6 列；详情 10 张卡 → 5 列，同高对齐 */
+.tk-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
+.tk-kpi.tk-kpi--detail{grid-template-columns:repeat(5,minmax(0,1fr));}
+.tk-kpi__card{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;
+  border:1px solid var(--kpi-bd,var(--el-border-color-extra-light));border-radius:10px;
+  padding:11px 13px 8px;background:var(--kpi-tint,transparent);cursor:pointer;
+  transition:border-color .18s,box-shadow .18s,transform .18s,background .18s;}
+.tk-kpi__card:hover{border-color:var(--kpi-c,var(--el-color-primary));
+  box-shadow:0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
+.tk-kpi__card.is-sel{border-color:var(--kpi-c,var(--el-color-primary));
+  box-shadow:0 0 0 2px var(--kpi-bd,transparent),0 6px 16px rgba(0,0,0,.07);transform:translateY(-2px);}
+.tk-kpi__card.is-off{cursor:default;opacity:.7;}
+.tk-kpi__card.is-off:hover{border-color:var(--kpi-bd,var(--el-border-color-extra-light));
+  box-shadow:none;transform:none;}
+.tk-kpi__mark{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;
+  background:var(--kpi-c,var(--el-color-primary));box-shadow:0 0 0 2px #fff;}
+.tk-kpi__label{font-size:12px;color:var(--el-text-color-regular);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-kpi__value{font-size:22px;font-weight:700;line-height:1.15;
+  color:var(--kpi-c,var(--el-text-color-primary));font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-kpi__sub{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;font-size:11px;}
+.tk-kpi__spark{display:block;width:100%;height:30px;margin-top:auto;}
+
+/* 主列 + 340px 侧列；minmax(0,1fr) 防止长内容撑破栅格。
+   同一行两侧等高：短面板随之拉齐到左列高度，否则底边参差、下方留白（用户反馈的
+   「模型排行应默认高度、与左侧对齐」就是这个）。等高不等于内容被拉伸——
+   面板内部用 flex 把正文撑开、内容留在顶部，视觉上仍是自然高度，只是边框对齐。 */
+.tk-row{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:10px;align-items:stretch;}
+.tk-row > .wd-panel{display:flex;flex-direction:column;height:100%;}
+.tk-row > .wd-panel .wd-panel__content{flex:1;min-height:0;}
+.tk-row > .wd-panel .wd-panel__content-inner{display:flex;flex-direction:column;min-height:0;}
+.tk-row > .wd-panel .wd-panel__body{flex:1;min-height:0;}
+/* 内容自身有滚动区的面板（会话明细/热力图）让它自己吃满，不要再多一层滚动 */
+.tk-row > .wd-panel .wd-panel__body > .tk-heatbox{height:100%;}
+
+/* 图表：宽度自适应，刻度文字用主题灰 */
+.tk-chart{display:block;width:100%;height:auto;}
+.tk-tick{font-size:10px;fill:var(--el-text-color-secondary);}
+.tk-tk2{font-size:10px;fill:var(--el-text-color-secondary);}
+.tk-th2{font-size:11px;fill:var(--el-text-color-secondary);}
+.tk-tn{font-size:11px;fill:var(--el-text-color-primary);}
+.tk-tn2{font-size:11px;fill:var(--el-text-color-regular);font-variant-numeric:tabular-nums;}
+.tk-svgwrap{width:100%;min-width:0;}
+.tk-svgwrap svg{display:block;width:100%;height:auto;}
+
+/* Agent 列表卡 */
+.tk-agent{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;}
+.tk-agent__row{display:flex;align-items:center;gap:8px;padding:7px 0;cursor:pointer;
+  border-bottom:1px solid var(--el-border-color-extra-light);transition:background .15s;}
+.tk-agent__row:last-child{border-bottom:none;}
+.tk-agent__row:hover{background:var(--el-color-primary-light-9);}
+.tk-agent__row.is-on{background:var(--el-color-primary-light-9);
+  box-shadow:inset 3px 0 0 var(--el-color-primary);padding-left:6px;}
+.tk-agent__dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;}
+.tk-agent__body{flex:1;min-width:0;}
+.tk-agent__name{font-size:13px;font-weight:500;color:var(--el-text-color-primary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-agent__meta{font-size:12px;color:var(--el-text-color-secondary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;}
+.tk-agent__foot{margin-top:8px;text-align:right;}
+
+/* 榜单卡（scenarios/09 §9.4⑧） */
+.tk-rank{list-style:none;margin:0;padding:0;}
+.tk-rank__row{display:flex;align-items:center;gap:8px;padding:5px 0;border-radius:4px;min-width:0;}
+.tk-rank--proj .tk-rank__row{cursor:pointer;}
+.tk-rank--proj .tk-rank__row:hover{background:var(--el-fill-color-lighter);}
+.tk-rank--sess .tk-rank__row{cursor:pointer;}
+.tk-rank--sess .tk-rank__row:hover{background:var(--el-fill-color-lighter);}
+.tk-rank--sess .tk-rank__row > .tk-rank__name{flex:1 1 auto;min-width:60px;}
+/* 会话可能上百条，限高滚动，避免把同排的热力图拉开 4 倍 */
+.tk-rank--sess{max-height:356px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
+.tk-rank__idx{flex:0 0 18px;font-size:11px;text-align:center;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+.tk-rank__idx.is-top{color:var(--el-color-primary);font-weight:600;}
+.tk-rank__name{flex:0 1 160px;min-width:56px;font-size:12px;color:var(--el-text-color-primary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-rank__bar{flex:1 1 24px;height:6px;background:var(--el-fill-color-light);border-radius:3px;overflow:hidden;min-width:0;}
+.tk-rank__bar i{display:block;height:100%;background:var(--el-color-primary);border-radius:3px;}
+.tk-rank__val{flex:0 0 72px;text-align:right;font-size:12px;
+  color:var(--el-text-color-regular);font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-rank__pct{flex:0 0 46px;text-align:right;font-size:11px;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+
+/* Skill 使用：次数为主，右侧整请求 token 仅作参考 */
+.tk-rank--skill{max-height:352px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
+.tk-rank--skill .tk-rank__name{flex:0 1 190px;}
+.tk-rank--skill .tk-rank__val{flex:0 0 56px;}
+.tk-rank--skill .tk-rank__tok{flex:0 0 78px;text-align:right;font-size:11px;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* Skill 名称可点击进介绍弹窗 */
+.tk-rank__name--link{cursor:pointer;text-decoration:underline dotted;
+  text-underline-offset:2px;text-decoration-color:var(--el-text-color-placeholder);}
+.tk-rank__name--link:hover,.tk-rank__name--link:focus-visible{
+  color:var(--el-color-primary);text-decoration-color:var(--el-color-primary);outline:none;}
+.tk-sk-dialog__desc{font-size:13px;line-height:1.65;margin:0;white-space:pre-wrap;
+  color:var(--el-text-color-regular);}
+.tk-sk-dialog__en{font-size:12px;line-height:1.55;margin:6px 0 0;white-space:pre-wrap;
+  color:var(--el-text-color-secondary);}
+.tk-sk-dialog__tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;}
+.tk-sk-dialog__tag{font-size:11px;line-height:1;padding:4px 8px;border-radius:999px;
+  color:var(--el-text-color-secondary);background:var(--el-fill-color-light);
+  border:1px solid var(--el-border-color-lighter);}
+.tk-sk-dialog__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 0;}
+.tk-sk-dialog__cell{padding:8px 10px;border-radius:8px;
+  background:var(--el-fill-color-lighter);border:1px solid var(--el-border-color-lighter);}
+.tk-sk-dialog__k{font-size:11px;line-height:1.4;color:var(--el-text-color-secondary);}
+.tk-sk-dialog__v{font-size:13px;line-height:1.5;font-weight:600;margin-top:3px;
+  color:var(--el-text-color-primary);font-variant-numeric:tabular-nums;
+  word-break:break-word;}
+.tk-sk-dialog__path{margin:12px 0 0;font-size:11px;line-height:1.5;word-break:break-all;
+  color:var(--el-text-color-secondary);}
+
+/* 徽标 */
+.tk-badge{flex:0 0 auto;font-size:10px;line-height:1.5;padding:0 5px;border-radius:3px;
+  border:1px solid var(--el-border-color);color:var(--el-text-color-secondary);white-space:nowrap;}
+.tk-badge--ag{max-width:120px;overflow:hidden;text-overflow:ellipsis;}
+
+/* 面包屑 */
+.tk-crumb{display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 8px;
+  color:var(--el-text-color-secondary);flex-wrap:wrap;}
+.tk-crumb a{cursor:pointer;color:var(--el-text-color-regular);}
+.tk-crumb a:hover{color:var(--el-color-primary);}
+.tk-cur{color:var(--el-color-primary);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tk-sep{color:var(--el-border-color);}
+
+/* 工具条 */
+.tk-tools{display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap;}
+
+/* Adapter 信息表 */
+.tk-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;}
+.tk-meta__row{display:flex;align-items:baseline;gap:8px;min-width:0;padding:6px 0;
+  border-bottom:1px dashed var(--el-border-color-extra-light);font-size:12px;}
+.tk-meta__row:nth-last-child(-n+2){border-bottom:none;}
+.tk-meta__row span{flex:0 0 84px;color:var(--el-text-color-secondary);}
+.tk-meta__row b{flex:1;min-width:0;font-weight:500;word-break:break-all;line-height:1.5;
+  color:var(--el-text-color-primary);}
+
+/* 热力图 */
+.tk-heatbox{width:100%;min-width:0;}
+.tk-heat{width:100%;padding:2px 0;}
+/* 单日 24 行较长，限高滚动；多日只有 7 行，直接铺满 */
+.tk-heat--day{max-height:240px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}
+.tk-heat__row{display:flex;align-items:center;gap:3px;margin-bottom:2px;min-width:0;}
+.tk-heat__row--head{margin-bottom:3px;}
+.tk-heat__lab{flex:0 0 42px;font-size:10px;color:var(--el-text-color-secondary);
+  font-variant-numeric:tabular-nums;}
+.tk-heat__q{flex:1 1 0;min-width:0;font-size:10px;line-height:1.4;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;overflow:hidden;}
+.tk-heat__row i{flex:1 1 0;height:7px;min-width:1px;border-radius:2px;display:block;}
+.tk-heat--week .tk-heat__row i{height:14px;}
+.tk-heat--day .tk-heat__row i{height:8px;}
+.tk-heat__legend{display:flex;align-items:center;gap:4px;margin-top:9px;
+  font-size:10px;color:var(--el-text-color-secondary);}
+.tk-heat__legend i{width:16px;height:9px;border-radius:2px;display:block;}
+.tk-heat__legend-key{margin-left:auto;font-variant-numeric:tabular-nums;}
+.tk-heat__foot{display:flex;justify-content:space-between;gap:8px;font-size:11px;
+  color:var(--el-text-color-secondary);margin-top:8px;flex-wrap:wrap;}
+
+/* 时段分布：24 根按模型堆叠柱 */
+.tk-hours{display:flex;align-items:flex-end;gap:3px;height:168px;}
+.tk-hours__col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;min-width:0;}
+.tk-hours__bar{flex:1;width:100%;display:flex;align-items:flex-end;}
+.tk-hours__stack{display:flex;flex-direction:column;width:100%;min-height:1px;
+  border-radius:2px 2px 0 0;overflow:hidden;}
+.tk-hours__stack span{display:block;width:100%;}
+.tk-hours__bar:hover{opacity:.78;}
+.tk-hours__lbl{font-size:10px;color:var(--el-text-color-secondary);
+  font-variant-numeric:tabular-nums;height:14px;}
+
+/* 图例 */
+.tk-legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:11px;
+  color:var(--el-text-color-secondary);}
+.tk-legend span{display:inline-flex;align-items:center;gap:4px;min-width:0;}
+.tk-legend i{width:9px;height:9px;border-radius:2px;flex:0 0 auto;}
+
+/* Top5 模型卡 */
+.tk-top5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px;}
+.tk-top5__item{display:flex;align-items:center;gap:5px;min-width:0;cursor:pointer;
+  border:1px solid var(--el-border-color-extra-light);border-radius:6px;padding:4px 7px;}
+.tk-top5__item i{width:6px;height:6px;border-radius:2px;flex:0 0 auto;}
+.tk-top5__item em{flex:1;min-width:0;font-style:normal;font-size:10px;
+  color:var(--el-text-color-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-top5__item b{flex:0 0 auto;font-size:11px;font-weight:600;
+  color:var(--el-text-color-primary);font-variant-numeric:tabular-nums;}
+.tk-top5__item.is-on{border-color:var(--el-color-primary);background:var(--el-color-primary-light-9);}
+
+/* 上下文构成 */
+.tk-ctx{list-style:none;margin:0;padding:0;}
+.tk-ctx__row{display:flex;align-items:center;gap:8px;padding:5px 0;
+  border-bottom:1px solid var(--el-border-color-extra-light);}
+.tk-ctx__row:last-child{border-bottom:none;}
+.tk-ctx__label{flex:0 0 74px;font-size:12px;color:var(--el-text-color-primary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tk-ctx__bar{flex:1;height:6px;background:var(--el-fill-color-light);border-radius:3px;overflow:hidden;min-width:0;}
+.tk-ctx__bar i{display:block;height:100%;border-radius:3px;}
+.tk-ctx__val{flex:0 0 58px;text-align:right;font-size:11px;
+  color:var(--el-text-color-regular);font-variant-numeric:tabular-nums;}
+.tk-ctx__pct{flex:0 0 42px;text-align:right;font-size:11px;
+  color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+
+/* 积分双榜 */
+.tk-cred{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;}
+.tk-cred__cap{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--el-text-color-primary);}
+
+.tk-mu{font-size:12px;color:var(--el-text-color-secondary);}
+.tk-num{font-variant-numeric:tabular-nums;}
+.tk-note{font-size:12px;color:var(--el-text-color-regular);margin:0;line-height:1.6;}
+.tk-foot{margin:2px 0 4px;font-size:11.5px;line-height:1.7;color:var(--el-text-color-secondary);}
+.tk-empty{padding:18px 0;text-align:center;font-size:12px;color:var(--el-text-color-secondary);}
+
+/* ============ 响应式 ============
+   ≤1180 KPI 4 列、侧列降单列；≤900 侧栏收窄并隐藏数值；≤640 改上下布局 */
+@media (max-width:1180px){
+  .tk-kpi{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .tk-row{grid-template-columns:1fr;}
+  .tk-cred{grid-template-columns:1fr;}
+  .tk-top5{grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media (max-width:1000px){
+  /* 范围切换 + 单日翻页一行摆不下时：右区块允许换行并占满整行，避免撑出顶条 */
+  .tk-bar{flex-wrap:wrap;}
+  .tk-bar__right{flex:1 1 100%;justify-content:flex-start;}
+}
+@media (max-width:900px){
+  .tk-side{flex:0 0 176px;}
+  .tk-side__val{display:none;}
+  .tk-side__name{font-size:12px;}
+  .tk-kpi{grid-template-columns:repeat(3,minmax(0,1fr));}
+  .token-page{padding:10px 12px 16px;}
+  .tk-bar{padding:10px 12px;}
+  .tk-meta{grid-template-columns:1fr;}
+  .tk-meta__row:nth-last-child(-n+2){border-bottom:1px dashed var(--el-border-color-extra-light);}
+  .tk-meta__row:last-child{border-bottom:none;}
+}
+@media (max-width:800px){
+  /* 5 列在 ≤800px 会把卡片压到 100px 出头、数值被裁，降 2 列 = 5 行整排 */
+  .tk-kpi.tk-kpi--detail{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:640px){
+  .tk-app{flex-direction:column;}
+  .tk-side{flex:0 0 auto;max-height:none;border-right:none;
+    border-bottom:1px solid var(--el-border-color-lighter);}
+  .tk-side__brand{padding:8px 12px;border-bottom:none;}
+  /* 手机端侧栏改横向滚动条，避免吃掉 1/3 屏高 */
+  .tk-side__nav{display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;
+    padding:4px 12px 8px;}
+  .tk-side__nav::-webkit-scrollbar{height:0;}
+  .tk-side__item{flex:0 0 auto;width:auto;margin-bottom:0;padding:5px 10px;
+    white-space:nowrap;box-shadow:none;}
+  .tk-side__item.is-on{box-shadow:inset 0 -2px 0 var(--el-color-primary);}
+  .tk-side__name{flex:0 0 auto;max-width:140px;}
+  .tk-side__group{padding:0 0 0 6px;margin-right:2px;}
+  .tk-side__group span:first-child,
+  .tk-side__count{display:none;}
+  .tk-side__more{margin-top:0;flex:0 0 auto;width:auto;margin-left:4px;white-space:nowrap;}
+  .tk-side__absent{flex:0 0 auto;display:block;min-width:150px;margin-top:0;}
+  .tk-side__foot{display:none;}
+  .tk-main{flex:1;min-height:0;}
+  .tk-kpi,
+  .tk-kpi.tk-kpi--detail{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tk-bar{flex-direction:column;align-items:stretch;gap:8px;}
+  .tk-bar p{white-space:normal;}
+  /* 窄屏：范围按钮一行、日期翻页另起一行，比横向滚动更好发现 */
+  .tk-bar__right{flex:1 1 auto;flex-wrap:wrap;justify-content:flex-start;overflow:visible;}
+  .tk-bar__right .el-radio-group{flex:0 0 auto;}
+  .tk-daynav{width:100%;justify-content:space-between;}
+  .tk-daynav .el-date-editor{flex:1 1 auto;width:auto !important;min-width:96px;}
+  .tk-daynav__btn{flex:0 0 auto;}
+  .tk-daynav__hint{display:none;}
+  .tk-daynav__btn > span[aria-hidden]{font-size:14px;}
+  .tk-rank__name{flex:0 0 92px;}
+  .tk-rank__pct{display:none;}
+  .tk-rank--skill .tk-rank__tok{display:none;}
+  .tk-rank--skill .tk-rank__name{flex:0 0 120px;}
+  .tk-top5{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tk-ctx__label{flex:0 0 62px;}
+  .tk-ctx__val{flex:0 0 48px;}
+  .tk-heat__lab{flex:0 0 32px;}
+  .tk-rank--sess .tk-rank__bar{display:none;}
+}
+@media (max-width:420px){
+  /* 360-420px：5 个范围按钮按默认内边距会顶穿顶条，收紧一档 */
+  .tk-bar__right .el-radio-button__inner{padding:5px 7px;font-size:11.5px;}
+  .tk-daynav__btn{padding:0 6px;}
+  .tk-daynav__btn.is-today{padding:0 7px;}
+}
+
+/* 列表悬停反馈 + 精确值浮层 */
+.tk-rank__row{transition:background .15s;}
+.tk-rank__row:hover{background:var(--el-fill-color-lighter);}
+.tk-ctx__row{transition:background .15s;}
+.tk-ctx__row:hover{background:var(--el-fill-color-lighter);}
+.tk-tip{position:fixed;z-index:4000;pointer-events:none;min-width:176px;max-width:300px;
+  padding:8px 10px;font-size:12px;line-height:1.5;
+  background:var(--el-bg-color-overlay,#fff);border:1px solid var(--el-border-color-light);
+  border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);
+  animation:tk-tip-in .12s ease-out;}
+.tk-tip__title{margin:0;font-size:12px;font-weight:600;color:var(--el-text-color-primary);word-break:break-all;}
+.tk-tip__rows{list-style:none;margin:4px 0 0;padding:4px 0 0;display:flex;flex-direction:column;gap:2px;
+  border-top:1px dashed var(--el-border-color-lighter);}
+.tk-tip__rows li{display:flex;justify-content:space-between;gap:12px;}
+.tk-tip__k{color:var(--el-text-color-secondary);white-space:nowrap;}
+.tk-tip__v{color:var(--el-text-color-primary);font-weight:600;text-align:right;
+  font-variant-numeric:tabular-nums;word-break:break-all;}
+@keyframes tk-tip-in{from{opacity:0;transform:translateY(2px);}to{opacity:1;transform:none;}}
+
+/* ============ 全屏增强（wd-panel.is-fullscreen） ============
+   有更多条目的榜单/明细由 fsOpen 取消截断；没有更多内容可加的统计
+   （KPI、时段、热力、Agent 列表、上下文构成）在这里放大。 */
+.wd-panel.is-fullscreen .wd-panel__header{padding:14px 22px;}
+.wd-panel.is-fullscreen .wd-panel__body{padding:16px 22px 20px;}
+/* KPI：宽屏下放大数字与留白 */
+.wd-panel.is-fullscreen .tk-kpi{gap:14px;}
+.wd-panel.is-fullscreen .tk-kpi__card{padding:16px 18px;gap:8px;}
+.wd-panel.is-fullscreen .tk-kpi__label{font-size:14px;}
+.wd-panel.is-fullscreen .tk-kpi__value{font-size:30px;}
+.wd-panel.is-fullscreen .tk-kpi__spark{height:44px;}
+/* 时段分布：柱子拉高，24 个刻度全显示 */
+.wd-panel.is-fullscreen .tk-hours{height:min(56vh,560px);gap:8px;}
+.wd-panel.is-fullscreen .tk-hours__lbl{font-size:12px;}
+/* 榜单：解除限高，行距与条形变粗 */
+.wd-panel.is-fullscreen .tk-rank--sess{max-height:none;overflow:visible;}
+.wd-panel.is-fullscreen .tk-rank--skill{max-height:none;overflow:visible;}
+.wd-panel.is-fullscreen .tk-rank__row{padding:9px 0;gap:12px;}
+.wd-panel.is-fullscreen .tk-rank__name{font-size:13.5px;}
+.wd-panel.is-fullscreen .tk-rank__bar{height:9px;}
+/* 热力图：解除限高，格子加高 */
+.wd-panel.is-fullscreen .tk-heat--day{max-height:none;overflow:visible;}
+.wd-panel.is-fullscreen .tk-heat--week .tk-heat__row i{height:28px;}
+.wd-panel.is-fullscreen .tk-heat--day .tk-heat__row i{height:18px;}
+.wd-panel.is-fullscreen .tk-heat__row{gap:4px;margin-bottom:4px;}
+.wd-panel.is-fullscreen .tk-heat__lab{flex-basis:52px;font-size:12px;}
+.wd-panel.is-fullscreen .tk-heat__q{font-size:12px;}
+.wd-panel.is-fullscreen .tk-heat__legend{font-size:12px;}
+.wd-panel.is-fullscreen .tk-heat__legend i{width:22px;height:12px;}
+/* 上下文构成：行距与条形放大 */
+.wd-panel.is-fullscreen .tk-ctx__row{padding:10px 0;}
+.wd-panel.is-fullscreen .tk-ctx__bar{height:9px;}
+.wd-panel.is-fullscreen .tk-ctx__label{flex-basis:90px;font-size:13px;}
+/* Agent 分布列表 */
+.wd-panel.is-fullscreen .tk-agent__row{padding:10px 0;}
+.wd-panel.is-fullscreen .tk-agent__name{font-size:14px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<!--__JS_VENDOR__-->
+<script>window.__TOKEN_DATA__ = __DATA__;</script>
+<script>__APP_JS__</script>
+</body>
+</html>

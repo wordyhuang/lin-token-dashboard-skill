@@ -1,0 +1,668 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Agent Token 消耗看板</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#fafaf9;--card:#fff;--border:#e8e5df;--border2:#e4e1da;--border3:#efede8;--t1:#1f2328;--t2:#6f6c64;--t3:#9a978f;--t4:#b5b2a9;--t5:#a3a099;--t6:#55524b;--row:#f2f0ea;--empty:#f4f2ed;--hover:#fbfaf7;--focus:#c9c6be;--sep:#d4d1c9;--selbg:#e9f0f7;--selfg:#3f6b99;--selbd:#aec9e0;--red:#d64545;--green:#2f8a5b;--warn:#b8860b;--blue:#5f8cb6;--tipbg:#1f2328;--tiptc:#fff}
+body.dark{--bg:#1c1b19;--card:#262521;--border:#3a3833;--border2:#3a3833;--border3:#35332e;--t1:#f0eee9;--t2:#b5b2a9;--t3:#8a877f;--t4:#6f6d66;--t5:#8a877f;--t6:#d5d2ca;--row:#323029;--empty:#2e2c29;--hover:#2a2925;--focus:#55524b;--sep:#4a4842;--selbg:#2c3a47;--selfg:#a9c9e4;--selbd:#4a6a85;--red:#e06666;--green:#6db98a;--warn:#d4a63a;--blue:#8fb8d9;--tipbg:#f0eee9;--tiptc:#1c1b19;color-scheme:dark}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--t1);padding:22px 18px 60px;max-width:1560px;margin:0 auto;font-size:14px}
+h1{font-size:20px;font-weight:700;letter-spacing:.3px}
+.sub{font-size:11px;color:var(--t3);margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tbtn{border:1px solid var(--border2);background:var(--card);color:var(--t2);font-size:11px;padding:2px 11px;border-radius:999px;cursor:pointer}
+.tbtn:hover{border-color:var(--focus);color:var(--t1)}
+header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px;gap:12px}
+.pill{border:1px solid var(--border2);background:var(--card);color:var(--t2);font-size:12px;padding:5px 13px;border-radius:6px;cursor:pointer;margin-left:6px}
+.pill.on{background:var(--selbg);color:var(--selfg);border-color:var(--selbd)}
+.chip{border:1px solid var(--border2);background:var(--card);color:var(--t2);font-size:11px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.chip.on{background:var(--selbg);color:var(--selfg);border-color:var(--selbd)}
+.datepick{border:1px solid var(--border2);background:var(--card);color:var(--t2);font-size:12px;padding:4px 7px;border-radius:6px;outline:none;vertical-align:middle}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:15px 17px;margin-bottom:13px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px;flex-wrap:wrap;gap:8px}
+.sec-h h2{font-size:13.5px;font-weight:600;letter-spacing:.2px}
+.caption{font-size:11px;color:var(--t3);margin-bottom:6px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:13px;align-items:start}
+.colL,.colR{min-width:0}
+
+/* ---- agent 覆盖条 ---- */
+.agstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px;margin-bottom:13px}
+.agc{background:var(--card);border:1px solid var(--border);border-left-width:3px;border-radius:9px;padding:11px 13px;min-width:0;cursor:pointer;transition:border-color .15s,background .15s}
+.agc:hover{background:var(--hover)}
+.agc.on{background:var(--selbg);border-color:var(--selbd)}
+.agc .an{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agc .an i{width:7px;height:7px;border-radius:50%;flex:none}
+.agc .av{font-size:17px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agc .av.na{font-size:13px;color:var(--t4);font-weight:400}
+.agc .am{font-size:10.5px;color:var(--t3);margin-top:3px}
+.badge{font-size:9.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--border2);color:var(--t3);white-space:nowrap}
+
+/* ---- KPI ---- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px;margin-bottom:13px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:12px 13px;min-width:0}
+.kpi .k{font-size:10.5px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v{font-size:18.5px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v small{font-size:11px;color:var(--t3);font-weight:600;margin-left:3px}
+.kpi .d{font-size:10px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up{color:var(--red)}.dn{color:var(--green)}.mu{color:var(--t4)}
+.note{font-size:10.5px;color:var(--t3);line-height:1.65;padding-top:3px}
+</style></head><body>
+<header>
+  <div>
+    <h1>AI Agent Token 消耗看板</h1>
+    <div class="sub" id="subline"></div>
+  </div>
+  <div style="white-space:nowrap">
+    <button class="pill" data-w="1">1 天</button><button class="pill" data-w="3">3 天</button><button class="pill" data-w="7">7 天</button><button class="pill on" data-w="30">近 30 天</button>
+    <span style="margin-left:10px;display:inline-block">
+      <input type="date" class="datepick" id="d1"> <span style="color:var(--t4);font-size:11px">至</span> <input type="date" class="datepick" id="d2">
+    </span>
+  </div>
+</header>
+
+<section class="agstrip" id="agstrip"></section>
+<section class="kpis" id="kpis"></section>
+<div class="note" id="note" style="margin:-4px 0 13px"></div>
+
+<div class="grid2">
+  <div class="colL">
+    <section class="card">
+      <div class="sec-h"><h2>项目消耗排行</h2>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="pSearch" placeholder="搜索项目…" style="border:1px solid var(--border2);border-radius:6px;padding:5px 9px;font-size:11.5px;width:104px;background:var(--card);color:var(--t1);outline:none">
+          <button class="chip on" data-ps="tt">按 Token</button><button class="chip" data-ps="n">按请求数</button>
+        </div>
+      </div>
+      <div class="crumb" id="crumb"></div>
+      <div id="projlist" style="max-height:430px;overflow-y:auto"></div>
+    </section>
+
+    <section class="card">
+      <div class="sec-h"><h2>单次请求大小分布</h2><span class="caption" style="margin:0" id="mdCap"></span></div>
+      <svg id="mdSvg" width="100%" height="240"></svg>
+      <div class="note" style="margin-top:6px">每模型一条分布（各自归一）· 竖线=该模型 50% · 灰点=90% · 虚线=全局 50% · 下条形=50%（深）/90%（浅）两列对比</div>
+    </section>
+  </div>
+
+  <div class="colR">
+    <section class="card">
+      <div class="sec-h"><h2>活跃热力图</h2><div class="legend" id="heatLegend"></div></div>
+      <div id="bandbar" class="bandrow"></div>
+      <div id="heatHead"></div>
+      <div class="heat-wrap" id="heatWrap"></div>
+    </section>
+
+    <section class="card">
+      <div class="sec-h"><h2>0–24 时 · 按模型</h2><div class="legend" id="rdLegend" style="flex-wrap:wrap;justify-content:flex-end"></div></div>
+      <svg id="rdSvg" width="100%" height="108"></svg>
+    </section>
+
+    <section class="card">
+      <div class="sec-h"><h2>每日用量构成</h2></div>
+      <svg id="dmSvg" width="100%" height="100"></svg>
+      <div class="note" style="margin-top:4px">x=日期（最新在右）· 颜色=模型 · 点击下方卡片高亮单模型</div>
+      <section class="kpis" id="top5" style="margin:10px 0 0;gap:6px;grid-template-columns:repeat(5,1fr)"></section>
+    </section>
+  </div>
+</div>
+
+<section class="card">
+  <div class="sec-h"><h2>积分消耗 TOP 榜</h2><span class="caption" style="margin:0" id="tcCap"></span></div>
+  <div id="topCred" style="display:grid;grid-template-columns:1fr 1fr;gap:16px"></div>
+</section>
+
+<div id="tip"></div>
+<style>
+.heat-wrap{max-height:520px;overflow-y:auto;border:1px solid var(--border3);border-radius:8px;padding:6px 8px}
+.hrow{display:flex;align-items:center;gap:2px;margin-bottom:-1px}
+.hlab{width:44px;flex:none;font-size:10px;color:var(--t3)}
+.hcell{flex:1;height:7px;border-radius:0;background:var(--empty)}
+.hhead{display:flex;gap:2px;margin:0 1px 4px;padding-left:8px;padding-right:8px}
+.hhead span{flex:1;min-width:0;text-align:center;font-size:9px;color:var(--t4)}
+.legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--t3)}
+.legend i{width:13px;height:9px;border-radius:2px;display:inline-block}
+.bandrow{display:flex;justify-content:space-between;font-size:10.5px;color:var(--t2);margin-bottom:5px;gap:6px;flex-wrap:wrap}
+.bandbar{display:flex;height:12px;border-radius:5px;overflow:hidden;margin-bottom:9px;background:var(--empty)}
+.bandbar div{height:100%}
+.prow{display:flex;align-items:center;gap:9px;padding:7px 3px;border-bottom:1px solid var(--row);cursor:pointer}
+.prow:hover{background:var(--hover)}
+.prow .nm{flex:1.3;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.prow .nm .tag{font-size:9px;padding:0 4px;border-radius:3px;border:1px solid var(--border2);color:var(--t3);flex:none}
+.prow .bar{flex:1.5;height:6px;background:var(--empty);border-radius:3px;overflow:hidden}
+.prow .bar span{display:block;height:100%;border-radius:3px}
+.prow .val{flex:none;width:74px;text-align:right;font-size:11.5px;font-weight:600}
+.prow .pct{flex:none;width:40px;text-align:right;font-size:10.5px;color:var(--t3)}
+.crumb{font-size:11.5px;color:var(--t3);margin-bottom:9px;display:none;align-items:center;gap:8px}
+.crumb a{color:var(--t2);cursor:pointer}.crumb a:hover{color:var(--selfg)}.crumb .cur{color:var(--selfg)}
+#tip{position:fixed;background:var(--tipbg);color:var(--tiptc);padding:7px 10px;border-radius:7px;font-size:11px;pointer-events:none;opacity:0;transition:opacity .08s;white-space:pre;z-index:99;line-height:1.55}
+/* 宽屏固定 11 列 KPI 一行排齐；窄屏交给 auto-fit */
+@media (min-width:1400px){.kpis{grid-template-columns:repeat(11,minmax(0,1fr))}}
+@media (max-width:1180px){
+  .grid2{grid-template-columns:minmax(0,1fr)}
+  .agstrip{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+}
+@media (max-width:760px){
+  body{padding:14px 11px 40px;font-size:13px}
+  h1{font-size:16.5px}
+  header{flex-wrap:wrap}
+  header>div:last-child{flex:1 1 100%!important;white-space:normal!important;line-height:2.2}
+  .pill{padding:4px 9px;font-size:11px;margin-left:0;margin-right:4px}
+  .datepick{font-size:11px;padding:3px 4px;max-width:96px;min-width:0}
+  .agstrip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-last{grid-column:1/-1}
+  .card{padding:12px 11px}
+  #topCred{grid-template-columns:1fr!important}
+  #top5{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .heat-wrap{max-height:380px;overflow-x:auto}
+  .hrow,.hhead{min-width:520px}
+  #projlist{max-height:340px}
+  .prow .val{width:64px}
+}
+</style>
+<script>const D=__DATA__;</script>
+<script>
+const $=s=>document.querySelector(s);
+const CJ={};
+function themeVars(){
+  const b=getComputedStyle(document.body);
+  const g=n=>b.getPropertyValue(n).trim();
+  Object.assign(CJ,{t1:g('--t1'),t2:g('--t2'),t3:g('--t3'),t4:g('--t4'),
+    base:g('--border'),axis:g('--t4'),dash:g('--sep'),dimBar:g('--empty'),
+    muted:g('--t4'),sel:g('--selfg'),red:g('--red'),green:g('--green')});
+}
+// 语义色板：agent / 模型用同一套有序色，保证深浅色下都可读
+const PAL=['#4b7fb5','#c9704a','#5f9e6e','#9a7bb5','#c9a24a','#5d9aa1','#b5788f','#7d8fa8'];
+const palColor=i=>PAL[i%PAL.length];
+const nf=n=>n>=1e8?(n/1e8).toFixed(2)+'亿':n>=1e4?(n/1e4).toFixed(1)+'万':String(Math.round(n));
+const nf0=n=>Math.round(n).toLocaleString('zh-CN');
+const fmt=n=>n>=1e8?(n/1e8).toFixed(2)+'亿':n>=1e4?(n/1e4).toFixed(2)+'万':nf0(n);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const pct=(a,b)=>b?((a/b*100).toFixed(1)+'%'):'—';
+let DARK=false;
+const AG=D.agents, AGN=D.agentNames;
+const modelColor=i=>palColor(i);
+let state={proj:null,ses:null,agent:null,win:30,d1:null,d2:null,psort:'tt',q:'',selModel:null};
+let LASTA=null;
+function dayKey(ms){const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function winRange(){
+  if(state.d1&&state.d2){
+    const a=new Date(state.d1+'T00:00:00'),b=new Date(state.d2+'T23:59:59');
+    return [a.getTime()/6e4, b.getTime()/6e4];
+  }
+  const now=new Date();const hi=now.getTime()/6e4;
+  return [hi-state.win*1440, hi];
+}
+function cut(){const[c]=winRange();return c;}
+function cutHi(){const[,h]=winRange();return h;}
+function inWin(tsMin){const c=cut(),h=cutHi();return tsMin>=c&&tsMin<h;}
+function visibleSess(){
+  return D.sess.filter(s=>{
+    if(state.agent!==null&&s.a!==state.agent)return false;
+    if(state.proj!==null&&s.p!==state.proj)return false;
+    if(!s.r.length)return false;
+    return s.r.some(r=>inWin(r[0]));
+  });
+}
+function visibleRecs(){
+  const out=[];
+  for(const s of visibleSess())for(const r of s.r){if(inWin(r[0]))out.push({s,r});}
+  return out;
+}
+// 上一期等长窗口，用于环比
+function prevRange(){
+  const[c,h]=winRange();const len=h-c;return [c-len,c];
+}
+function inPrev(tsMin){const[a,b]=prevRange();return tsMin>=a&&tsMin<b;}
+</script>
+<script>
+// ---------- 覆盖条：跨 agent 对比 ----------
+function renderAgents(){
+  const box=$('#agstrip');
+  const vr=visibleRecs();
+  const agg={};
+  for(const {r} of vr){const k=r[0];}
+  // 按当前窗口重算每个 agent 的用量
+  const winAgg={};
+  for(const s of D.sess){
+    for(const r of s.r){
+      if(!inWin(r[0]))continue;
+      const a=winAgg[s.a]=winAgg[s.a]||{tt:0,n:0,cr:0,crN:0,ch:0,it:0,cc:0,sess:new Set()};
+      a.tt+=r[2];a.n++;a.it+=r[3];a.ch+=r[5];a.cc+=(r[11]||0);
+      // 请求级 agent：会话数按窗口内出现的 sid 去重，不用 a.sess 的全量值。
+      a.sess.add(s.a+':'+s.id);
+      if(r[7]!=null){a.cr+=r[7];a.crN++;}
+    }
+  }
+  const items=AG.filter(a=>a.status==='ok'||a.status==='no_token');
+  box.innerHTML=items.map((a,i)=>{
+    const w=winAgg[AG.indexOf(a)]||{tt:0,n:0,cr:0,crN:0,ch:0,it:0,cc:0,sess:new Set()};
+    const na=a.status!=='ok';
+    const on=state.agent===AG.indexOf(a)?' on':'';
+    const hit=w.it?((w.ch/w.it*100).toFixed(0)+'% 缓存命中'):'—';
+    return '<div class="agc'+on+'" data-ag="'+AG.indexOf(a)+'" style="border-left-color:'+palColor(AG.indexOf(a))+'">'
+      +'<div class="an"><i style="background:'+palColor(AG.indexOf(a))+'"></i>'+esc(a.l)+'</div>'
+      +(na
+        ? '<div class="av na">无 token 数据</div><div class="am">'+a.sess+' 个本地会话 · 未找到可读用量库</div>'
+        : '<div class="av">'+fmt(w.tt)+'<small style="font-size:10px;color:var(--t3)"> tokens</small></div>'
+          +(a.sidIsSession===false
+            ? '<div class="am">'+nf0(w.n)+' 桶 · '+nf0(w.cc)+' 会话 · '+hit+'</div>'
+            : '<div class="am">'+nf0(w.n)+' 请求 · '+nf0(w.sess.size)+' 会话 · '+hit+'</div>'))
+      +'</div>';
+  }).join('');
+}
+document.addEventListener('click',e=>{
+  const c=e.target.closest('.agc');
+  if(c){const i=+c.dataset.ag;state.agent=(state.agent===i?null:i);state.proj=null;state.ses=null;render();}
+});
+
+// ---------- KPI ----------
+function cur(){return visibleRecs();}
+function sumCur(){
+  let tt=0,it=0,ot=0,ch=0,cw=0,n=0,cr=0,crN=0,dur=0,durN=0,fail=0;
+  for(const {r} of cur()){
+    tt+=r[2];it+=r[3];ot+=r[4];ch+=r[5];cw+=r[6];n++;
+    if(r[7]!=null){cr+=r[7];crN++;}
+    if(r[8]){dur+=r[8];durN++;}
+    if(!r[9])fail++;
+  }
+  const sess=new Set();for(const {s} of cur())sess.add(s.a+':'+s.id);
+  const tools=new Set();
+  for(const s of D.sess){if(state.agent!==null&&s.a!==state.agent)continue;if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const k in s.tk)tools.add(k);}
+  const days=new Set();for(const {r} of cur()){const d=new Date(r[0]*6e4);days.add(dayKey(d.getTime()));}
+  return {tt,it,ot,ch,cw,n,cr,crN,dur,durN,fail,sess:sess.size,tools:tools.size,days:days.size};
+}
+function prevSum(){
+  let tt=0,n=0,cr=0,crN=0;const sess=new Set();
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){if(!inPrev(r[0]))continue;tt+=r[2];n++;if(r[7]!=null){cr+=r[7];crN++;}sess.add(s.id);}
+  }
+  return {tt,n,cr,crN,sess:sess.size};
+}
+function deltaHtml(a,b,unit){
+  if(!b)return '<span class="mu">—</span>';
+  const d=(a-b)/b*100;
+  const cls=d>0?'up':(d<0?'dn':'mu');
+  return '<span class="'+cls+'">'+(d>0?'↑':'')+d.toFixed(0)+'% 上期 '+fmt(b)+(unit||'')+'</span>';
+}
+let MB={hi:0.029,mo:0.029,yr:0.0232,src:'内置默认'};
+function renderKpis(){
+  const c=sumCur(),p=prevSum();
+  const hit=c.it?c.ch/c.it:0;
+  const mb=MB;
+  const saved=(c.ch/1e6)*((c.it?0:0)||0); // 缓存省的钱按输入价算，见下行
+  const top=AG.filter(a=>a.status==='ok').sort((a,b)=>b.tt-a.tt)[0];
+  const cards=[
+    ['合计 Token',fmt(c.tt),deltaHtml(c.tt,p.tt)],
+    ['日均',fmt(c.days?c.tt/c.days:0),'<span class="mu">'+c.days+' 个活跃日</span>'],
+    ['请求 / 会话',nf0(c.n),'<span class="mu">'+c.sess+' 个会话</span>'],
+    ['输入 / 输出比',c.ot?(c.it/c.ot).toFixed(1)+':1':'—','<span class="mu">入 '+fmt(c.it)+' · 出 '+fmt(c.ot)+'</span>'],
+    ['缓存命中率',(hit*100).toFixed(1)+'%','<span class="mu">命中 '+fmt(c.ch)+' · 写入 '+fmt(c.cw)+'</span>'],
+    ['使用工具',c.tools+' 个','<span class="mu">跨 '+AG.filter(a=>a.status==="ok").length+' 个 agent</span>'],
+    ['AI 耗时',c.dur?(c.dur>=3600?(c.dur/3600).toFixed(1)+' 小时':c.dur>=60?(c.dur/60).toFixed(1)+' 分':c.dur.toFixed(1)+' 秒'):'—','<span class="mu">'+(c.durN?nf0(c.durN)+' 次采样':'日志无耗时字段')+'</span>'],
+    ['失败请求',nf0(c.fail),'<span class="mu">'+(c.n?pct(c.fail,c.n):'—')+'</span>'],
+    ['官方积分',c.crN?fmt(c.cr):'—',deltaHtml(c.cr,p.cr)],
+    ['积分折算',c.crN?'¥'+(c.cr*mb.hi).toFixed(0):'—','<span class="mu">@ ¥'+mb.hi+'/积分</span>'],
+    ['同量 API 直购',apiCost(c),'<span class="mu">理论值，非实际支出</span>'],
+  ];
+  $('#kpis').innerHTML=cards.map((x,i)=>'<div class="kpi'+(i===cards.length-1?' kpi-last':'')+'"><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div><div class="d">'+x[2]+'</div></div>').join('');
+}
+function apiCost(c){
+  const pm=D._prices||{};
+  // 按模型分别算再求和，不能只用全局均价
+  let cost=0;
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){
+      if(!inWin(r[0]))continue;
+      const mn=D.models[r[1]]||'';
+      const base=Object.keys(pm).find(k=>mn.toLowerCase().startsWith(k.toLowerCase()));
+      const pr=base?pm[base]:null;
+      if(!pr)continue;
+      cost+=(r[3]-r[5])/1e6*pr[0]+r[4]/1e6*pr[1]+r[5]/1e6*pr[2];
+    }
+  }
+  return cost?'¥'+cost.toFixed(0):'—';
+}
+</script>
+<script>
+// ---------- 项目排行 ----------
+const PROJ=D.projects;
+function renderProjects(){
+  const box=$('#projlist');
+  if(state.proj!==null){
+    // 下钻：该项目下的会话
+    const ss=D.sess.filter(s=>s.p===state.proj&&(state.agent===null||s.a===state.agent)&&s.r.length);
+    ss.sort((a,b)=>sumTt(b)-sumTt(a));
+    const tot=ss.reduce((a,s)=>a+sumTt(s),0);
+    box.innerHTML=ss.slice(0,60).map(s=>{
+      const tt=sumTt(s);
+      return '<div class="prow" data-ses="'+esc(s.a+':'+s.id)+'">'
+        +'<div class="nm"><span class="tag" style="border-color:'+palColor(s.a)+';color:'+palColor(s.a)+'">'+esc(AGN[s.a]||'?')+'</span>'+esc(s.t)+'</div>'
+        +'<div class="bar"><span style="width:'+(tot?tt/tot*100:0).toFixed(1)+'%;background:'+palColor(s.a)+'"></span></div>'
+        +'<div class="val">'+fmt(tt)+'</div><div class="pct">'+pct(tt,tot)+'</div></div>';
+    }).join('')||'<div class="note">该项目在当前窗口无用量</div>';
+    $('#crumb').style.display='flex';
+    $('#crumb').innerHTML='<button class="chip on" data-back="1">← 返回项目</button><span class="cur">'+esc(PROJ[state.proj].n)+'</span>';
+    return;
+  }
+  $('#crumb').style.display='none';
+  const agg={};
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    const a=agg[s.p]=agg[s.p]||{tt:0,n:0,ag:new Set()};
+    for(const r of s.r){if(!inWin(r[0]))continue;a.tt+=r[2];a.n++;a.ag.add(s.a);}
+  }
+  let rows=Object.keys(agg).map(i=>({i:+i,n:PROJ[+i].n,tt:agg[i].tt,req:agg[i].n,ag:[...agg[i].ag]}))
+    .filter(x=>x.tt>0)
+    .filter(x=>!state.q||x.n.toLowerCase().includes(state.q.toLowerCase()));
+  rows.sort((a,b)=>state.psort==='n'?b.req-a.req:b.tt-a.tt);
+  const tot=rows.reduce((a,x)=>a+x.tt,0);
+  box.innerHTML=rows.slice(0,40).map(x=>{
+    const col=x.ag.length===1?palColor(x.ag[0]):'var(--t6)';
+    return '<div class="prow" data-proj="'+x.i+'">'
+      +'<div class="nm">'+esc(x.n)+(x.ag.length>1?'<span class="tag">'+x.ag.length+' agent</span>':'')+'</div>'
+      +'<div class="bar"><span style="width:'+(tot?x.tt/tot*100:0).toFixed(1)+'%;background:'+col+'"></span></div>'
+      +'<div class="val">'+fmt(x.tt)+'</div><div class="pct">'+pct(x.tt,tot)+'</div></div>';
+  }).join('')||'<div class="note">当前筛选条件下无数据</div>';
+}
+function sumTt(s){let t=0;for(const r of s.r)if(inWin(r[0]))t+=r[2];return t;}
+document.addEventListener('click',e=>{
+  const p=e.target.closest('[data-proj]');
+  if(p){state.proj=+p.dataset.proj;state.ses=null;render();return;}
+  if(e.target.closest('[data-back]')){state.proj=null;render();return;}
+});
+$('#pSearch').addEventListener('input',e=>{state.q=e.target.value;renderProjects();});
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-ps]');
+  if(s){document.querySelectorAll('[data-ps]').forEach(x=>x.classList.remove('on'));s.classList.add('on');state.psort=s.dataset.ps;renderProjects();}
+});
+</script>
+<script>
+// ---------- 热力图 ----------
+function renderHeat(){
+  const segs=[];
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r)if(inWin(r[0]))segs.push(r[0]);
+  }
+  // 按日 × 20 分钟粒度累计
+  const byDay={};
+  for(const m of segs){
+    const d=new Date(m*6e4);
+    const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    const slot=d.getHours()*3+Math.floor(d.getMinutes()/20);
+    (byDay[k]=byDay[k]||new Array(72).fill(0))[slot]++;
+  }
+  const days=Object.keys(byDay).sort().slice(-45);
+  if(!days.length){$('#heatWrap').innerHTML='<div class="note">当前窗口无活动</div>';$('#heatHead').innerHTML='';return;}
+  const mx=Math.max(1,...days.flatMap(d=>byDay[d]));
+  // 时段汇总条
+  const band=[0,0,0,0];
+  for(const d of days)for(let i=0;i<72;i++)band[Math.floor(i/18)]+=byDay[d][i];
+  const bt=band.reduce((a,b)=>a+b,0);
+  const bandNames=['凌晨 0-6','上午 6-12','下午 12-18','晚间 18-24'];
+  $('#bandbar').innerHTML='<div class="bandbar" style="width:100%">'
+    +band.map((v,i)=>'<div style="flex:'+(bt?v/bt||0.001:1)+';background:'+palColor(i)+';opacity:.62"></div>').join('')
+    +'</div>';
+  $('#heatHead').innerHTML='';
+  const rows=days.map(d=>'<div class="hrow"><div class="hlab">'+d.slice(5)+'</div>'
+    +byDay[d].map(v=>'<div class="hcell" style="background:'+(v?mix(v,mx):'var(--empty)')+'" title="'+d+' · '+v+' 请求"></div>').join('')+'</div>').join('');
+  $('#heatWrap').innerHTML=rows+'<div class="bandrow" style="margin-top:7px">'
+    +bandNames.map((n,i)=>'<span style="color:'+palColor(i)+'">'+n+' '+pct(band[i],bt)+'</span>').join('')+'</div>';
+}
+function mix(v,mx){
+  const t=Math.min(1,Math.pow(v/mx,0.42));
+  return DARK
+    ? 'rgba(143,184,217,'+(0.13+t*0.75).toFixed(2)+')'
+    : 'rgba(75,127,181,'+(0.1+t*0.72).toFixed(2)+')';
+}
+</script>
+<script>
+// ---------- 0-24 时模型山脊 ----------
+function renderRidge(){
+  const svg=$('#rdSvg');const W=svg.clientWidth||600;
+  const bym={};
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){
+      if(!inWin(r[0]))continue;
+      const h=new Date(r[0]*6e4).getHours();
+      (bym[r[1]]=bym[r[1]]||new Array(24).fill(0))[h]+=r[2];
+    }
+  }
+  const keys=Object.keys(bym).map(Number).sort((a,b)=>sum(bym[b])-sum(bym[a]));
+  if(!keys.length){svg.setAttribute('height',60);svg.innerHTML='<text x="14" y="30" font-size="11" fill="'+CJ.muted+'">当前窗口无数据</text>';$('#rdLegend').innerHTML='';return;}
+  const H=108,L=26,R=8,T=8,B=18;
+  const pw=W-L-R,ph=H-T-B;
+  const mx=Math.max(...keys.flatMap(k=>bym[k]),1);
+  let out='';
+  keys.slice(0,6).forEach((k,ri)=>{
+    const v=bym[k];const col=palColor(k);
+    const yy=T+ph*0.55+ri*3.2;
+    const pts=v.map((val,i)=>[L+pw*(i/23), yy-(val/mx)*ph*0.72]);
+    let d='M'+pts[0][0]+' '+yy;
+    pts.forEach(p=>{d+=' L'+p[0].toFixed(1)+' '+p[1].toFixed(1);});
+    d+=' L'+pts[23][0]+' '+yy+' Z';
+    out+='<path d="'+d+'" fill="'+col+'" fill-opacity="0.22" stroke="'+col+'" stroke-width="0.9"/>';
+  });
+  let ax='';
+  for(let h=0;h<=24;h+=3){const x=L+pw*(h/24);ax+='<text x="'+x.toFixed(1)+'" y="'+(H-4)+'" font-size="9" fill="'+CJ.axis+'" text-anchor="middle">'+h+'</text>';}
+  out+='<text x="2" y="'+(T+6)+'" font-size="9" fill="'+CJ.axis+'">'+fmt(mx)+'</text>';
+  out+=ax;
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('height',H);
+  svg.innerHTML=out;
+  $('#rdLegend').innerHTML=keys.slice(0,6).map(k=>'<span style="display:inline-flex;align-items:center;gap:3px"><i style="background:'+palColor(k)+'"></i>'+esc(D.models[k])+'</span>').join('');
+}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+</script>
+<script>
+// ---------- 每日构成堆叠柱 ----------
+function renderDailyModel(){
+  const svg=$('#dmSvg');const W=svg.clientWidth||600;
+  const byDay={};
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){
+      if(!inWin(r[0]))continue;
+      const d=new Date(r[0]*6e4);
+      const k=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      (byDay[k]=byDay[k]||{})[r[1]]=(byDay[k][r[1]]||0)+r[2];
+    }
+  }
+  const days=Object.keys(byDay).sort();
+  if(!days.length){svg.setAttribute('height',60);svg.innerHTML='';return;}
+  const H=100,L=30,R=8,T=8,B=20;
+  const pw=W-L-R,ph=H-T-B;
+  const mx=Math.max(...days.map(d=>sum(Object.values(byDay[d]))),1);
+  const bw=Math.max(2,Math.min(16,pw/days.length*0.72));
+  let out='';
+  days.forEach((d,di)=>{
+    const x=L+pw*((di+0.5)/days.length);
+    let y0=T+ph;
+    for(const k of Object.keys(byDay[d]).map(Number)){
+      const v=byDay[d][k];const hh=(v/mx)*ph;
+      const col=(state.selModel!==null&&state.selModel!==k)?null:palColor(k);
+      if(col)out+='<rect x="'+(x-bw/2).toFixed(1)+'" y="'+(y0-hh).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+hh.toFixed(1)+'" fill="'+col+'" fill-opacity="0.88"><title>'+d+' · '+esc(D.models[k])+' '+fmt(v)+'</title></rect>';
+      y0-=hh;
+    }
+  });
+  out+='<text x="2" y="'+(T+7)+'" font-size="9" fill="'+CJ.axis+'">'+fmt(mx)+'</text>';
+  days.forEach((d,di)=>{if(days.length<=16||di%Math.ceil(days.length/12)===0){const x=L+pw*((di+0.5)/days.length);out+='<text x="'+x.toFixed(1)+'" y="'+(H-5)+'" font-size="8.5" fill="'+CJ.axis+'" text-anchor="middle">'+d+'</text>';}});
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('height',H);
+  svg.innerHTML=out;
+}
+function renderTop5(){
+  // 当前窗口内用量前 5 的模型卡片
+  const bym={};
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){if(!inWin(r[0]))continue;bym[r[1]]=(bym[r[1]]||0)+r[2];}
+  }
+  const ks=Object.keys(bym).map(Number).sort((a,b)=>bym[b]-bym[a]).slice(0,5);
+  $('#top5').innerHTML=ks.map(k=>{
+    const on=state.selModel===k?' on':'';
+    return '<div class="t5'+on+'" data-dm="'+k+'" style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 9px;min-width:0;cursor:pointer">'
+      +'<span style="font-size:9.5px;color:var(--t5);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><i style="display:inline-block;width:6px;height:6px;border-radius:2px;background:'+palColor(k)+';margin-right:4px"></i>'+esc(D.models[k])+'</span>'
+      +'<span style="font-size:11px;font-weight:600;color:var(--t6);white-space:nowrap;flex:none">'+fmt(bym[k])+'</span></div>';
+  }).join('');
+}
+document.addEventListener('click',e=>{
+  const lg=e.target.closest('[data-dm]');
+  if(lg){const v=+lg.dataset.dm;state.selModel=(state.selModel===v?null:v);render();}
+});
+</script>
+<script>
+// ---------- 单次请求分布 ----------
+function renderModelDist(){
+  const svg=$('#mdSvg');const W=svg.clientWidth||600;
+  const bym={};
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    if(state.proj!==null&&s.p!==state.proj)continue;
+    for(const r of s.r){if(!inWin(r[0]))continue;(bym[r[1]]=bym[r[1]]||[]).push(r[2]);}
+  }
+  const rows=Object.keys(bym).map(Number).sort((a,b)=>bym[b].length-bym[a].length).slice(0,8);
+  if(!rows.length){svg.setAttribute('height',60);svg.innerHTML='<text x="14" y="30" font-size="11" fill="'+CJ.muted+'">当前窗口无数据</text>';$('#mdCap').textContent='';return;}
+  const st=rows.map(m=>{const a=bym[m].slice().sort((x,y)=>x-y);const n=a.length;const p=q=>a[Math.min(n-1,Math.ceil(q*n)-1)];return{m,n,p50:p(.5),p90:p(.9)};});
+  const all=[];rows.forEach(m=>all.push(...bym[m]));
+  const sorted=all.slice().sort((a,b)=>a-b);
+  const gpct=q=>sorted[Math.min(sorted.length-1,Math.ceil(q*sorted.length)-1)];
+  const gp50=gpct(.5);
+  const cap=Math.max(1e5,Math.ceil(gpct(.995)*1.06/5e4)*5e4);
+  const narrow=W<560;
+  const nameW=Math.min(narrow?Math.max(96,W*0.42):182,Math.max(...rows.map(m=>D.models[m].length))*6.1+6);
+  const fitName=(s,maxW)=>{const mc=Math.max(8,Math.floor((maxW-4)/6.1));if(s.length<=mc)return s;const tail=Math.max(4,Math.floor(mc/3));return s.slice(0,mc-tail-1)+'…'+s.slice(-tail);};
+  const cntX=nameW+8;
+  const barW=narrow?34:52;
+  const x50=narrow?nameW+6:cntX+48,x90=x50+(narrow?48:56);
+  const lw=x90+(narrow?44:76);
+  const X=v=>lw+(W-lw-6)*Math.min(1,v/cap);
+  const pScale=Math.max(st.reduce((a,s)=>Math.max(a,s.p90),0),1);
+  const rh=44,bh=24,pT=16,axY=pT+st.length*rh+2,K=36;
+  const cntM=st.map(()=>new Array(K).fill(0));
+  for(let ri=0;ri<st.length;ri++)for(const v of bym[st[ri].m]){const i=Math.min(K-1,Math.floor(v/cap*K));cntM[ri][i]++;}
+  let out='<line x1="'+X(gp50).toFixed(1)+'" y1="'+(pT-6)+'" x2="'+X(gp50).toFixed(1)+'" y2="'+axY+'" stroke="'+CJ.dash+'" stroke-width="0.8" stroke-dasharray="3 2"/>'
+    +'<text x="'+(X(gp50)+3).toFixed(1)+'" y="'+(pT-3)+'" font-size="9" fill="'+CJ.axis+'">全局 50% '+fmt(gp50)+'</text>'
+    +'<text x="0" y="'+(pT-3)+'" font-size="12" fill="'+CJ.axis+'">模型</text>'
+    +(narrow?'':'<text x="'+cntX+'" y="'+(pT-3)+'" font-size="12" fill="'+CJ.axis+'">次数</text>')
+    +'<text x="'+x50+'" y="'+(pT-3)+'" font-size="12" fill="'+CJ.axis+'">50%</text>'
+    +'<text x="'+x90+'" y="'+(pT-3)+'" font-size="12" fill="'+CJ.axis+'">90%</text>';
+  st.forEach((s,ri)=>{
+    const col=palColor(s.m);const baseY=pT+ri*rh+24;
+    const raw=cntM[ri],sm=raw.map((v,i)=>((raw[i-1]||0)+2*v+(raw[i+1]||0))/4);
+    const mxx=Math.max(...sm,1e-9);
+    let d='M'+lw.toFixed(1)+' '+baseY;
+    for(let i=0;i<K;i++){const x=lw+(W-lw-6)*(i+0.5)/K;d+=' L'+x.toFixed(1)+' '+(baseY-sm[i]/mxx*bh).toFixed(1);}
+    d+=' L'+(W-6).toFixed(1)+' '+baseY+' Z';
+    const tip=esc(D.models[s.m])+'\n'+nf0(s.n)+' 次 · 50% '+fmt(s.p50)+' · 90% '+fmt(s.p90);
+    out+='<path d="'+d+'" fill="'+col+'" fill-opacity="0.3" stroke="'+col+'" stroke-width="0.8"><title>'+tip+'</title></path>'
+      +'<line x1="'+X(s.p50).toFixed(1)+'" y1="'+(baseY-bh-1)+'" x2="'+X(s.p50).toFixed(1)+'" y2="'+baseY+'" stroke="'+col+'" stroke-width="1.6"/>'
+      +'<circle cx="'+X(s.p90).toFixed(1)+'" cy="'+(baseY-4)+'" r="2" fill="'+CJ.axis+'"/>'
+      +'<text x="0" y="'+(baseY-5.5)+'" font-size="11" fill="'+CJ.t1+'">'+esc(fitName(D.models[s.m],nameW))+'</text>'
+      +(narrow?'':'<text x="'+cntX+'" y="'+(baseY-5.5)+'" font-size="11" fill="'+CJ.t1+'">'+nf0(s.n)+'</text>')
+      +'<text x="'+x50+'" y="'+(baseY-9)+'" font-size="11.5" fill="'+CJ.t1+'">'+fmt(s.p50)+'</text>'
+      +'<rect x="'+x50+'" y="'+(baseY-5)+'" width="'+barW+'" height="5" fill="'+CJ.dimBar+'"/>'
+      +'<rect x="'+x50+'" y="'+(baseY-5)+'" width="'+Math.max(1.2,s.p50/pScale*barW).toFixed(1)+'" height="5" fill="'+col+'" fill-opacity="0.9"/>'
+      +'<text x="'+x90+'" y="'+(baseY-9)+'" font-size="11.5" fill="'+CJ.t1+'">'+fmt(s.p90)+'</text>'
+      +'<rect x="'+x90+'" y="'+(baseY-5)+'" width="'+barW+'" height="5" fill="'+CJ.dimBar+'"/>'
+      +'<rect x="'+x90+'" y="'+(baseY-5)+'" width="'+Math.max(1.2,s.p90/pScale*barW).toFixed(1)+'" height="5" fill="'+col+'" fill-opacity="0.45"/>';
+  });
+  let tks='<line x1="'+lw+'" y1="'+axY+'" x2="'+(W-6)+'" y2="'+axY+'" stroke="'+CJ.base+'"/>';
+  for(let v=0;v<=cap;v+=1e5){const x=X(v);tks+='<line x1="'+x.toFixed(1)+'" y1="'+axY+'" x2="'+x.toFixed(1)+'" y2="'+(axY+2)+'" stroke="'+CJ.axis+'"/><text x="'+x.toFixed(1)+'" y="'+(axY+12)+'" font-size="8" fill="'+CJ.axis+'" text-anchor="middle">'+(v===0?'0':(v/1e4)+'万')+'</text>';}
+  const H=axY+16;
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('height',H);
+  svg.innerHTML=out+tks;
+  $('#mdCap').textContent='TOP '+st.length+' 模型 · '+nf0(all.length)+' 次请求';
+}
+</script>
+<script>
+// ---------- 积分 TOP 榜 ----------
+function renderTopCred(){
+  const bym={},byw={};
+  let tot=0;
+  for(const s of D.sess){
+    if(state.agent!==null&&s.a!==state.agent)continue;
+    for(const r of s.r){
+      if(!inWin(r[0])||r[7]==null)continue;
+      bym[r[1]]=(bym[r[1]]||0)+r[7];
+      byw[s.p]=(byw[s.p]||0)+r[7];
+      tot+=r[7];
+    }
+  }
+  $('#tcCap').textContent=tot?('窗口内合计 '+fmt(tot)+' 积分'):'';
+  if(!tot){$('#topCred').innerHTML='<div class="note">当前窗口内没有可用的官方积分数据（只有 WorkBuddy 回传逐请求 credit，其他 agent 无此字段）</div>';return;}
+  const mk=(obj,keyFn,label)=>{
+    const ks=Object.keys(obj).map(Number).sort((a,b)=>obj[b]-obj[a]).slice(0,8);
+    const mxv=ks.length?obj[ks[0]]:1;
+    return '<div><div class="caption" style="font-weight:600">'+label+'</div>'
+      +ks.map((k,i)=>'<div style="display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid var(--row)">'
+        +'<span style="width:15px;font-size:10px;color:var(--t4)">'+(i+1)+'</span>'
+        +'<span style="flex:1.2;min-width:0;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(keyFn(k))+'</span>'
+        +'<span style="flex:1.4;height:5px;background:var(--empty);border-radius:3px;overflow:hidden"><span style="display:block;height:100%;width:'+(obj[k]/mxv*100).toFixed(1)+'%;background:'+palColor(k)+'"></span></span>'
+        +'<span style="width:52px;text-align:right;font-size:11px;font-weight:600">'+fmt(obj[k])+'</span>'
+        +'<span style="width:36px;text-align:right;font-size:10px;color:var(--t3)">'+pct(obj[k],tot)+'</span></div>').join('')
+      +'</div>';
+  };
+  $('#topCred').innerHTML=mk(bym,k=>D.models[k],'按模型')+mk(byw,k=>PROJ[k].n,'按项目');
+}
+</script>
+<script>
+// ---------- 主渲染 ----------
+function render(){
+  themeVars();
+  MB = D._memb || MB;
+  renderAgents();renderKpis();renderProjects();renderHeat();renderRidge();
+  renderDailyModel();renderTop5();renderModelDist();renderTopCred();
+  const c=sumCur();LASTA=c;
+  $('#subline').textContent='数据截至 '+D.gen+' · 请求级真实 usage · '+AG.filter(a=>a.status==='ok').length+' 个 agent · 本地日志，不上传';
+  const mb=D._memb||{};
+  $('#note').innerHTML='<b>口径</b>：所有 agent 的 usage 已统一为「总输入含缓存」。'
+    +'官方积分仅 WorkBuddy 有逐请求回传（与 App 账单同源）；DSH / Codex / Claude Code 无 credit 字段，'
+    +'标记为「—」而非 0。Trae 优先直读本机 SQLCipher 加密库的 turn 级用量（经 TokenTracker 的只读读取器解密，明文不落盘）；'
+    +'该库不可用时退回 TokenTracker 官方 API 队列（30 分钟聚合），再退回仅会话数。'
+    +'　<b>积分单价</b>：¥'+(mb.hi||'?')+'/积分（月付原价）／¥'+(mb.mo||'?')+'（连续包月）／¥'+(mb.yr||'?')+'（连续包年）'
+    +'（来源：'+esc((mb.src||'内置默认'))+'）。<br><b>覆盖</b>：'+esc(D._notes||'');
+}
+// 日期与窗口控件
+document.addEventListener('click',e=>{
+  const p=e.target.closest('.pill[data-w]');
+  if(p){
+    document.querySelectorAll('.pill[data-w]').forEach(x=>x.classList.remove('on'));
+    p.classList.add('on');
+    state.win=+p.dataset.w;state.d1=state.d2=null;
+    $('#d1').value='';$('#d2').value='';
+    render();
+  }
+});
+['d1','d2'].forEach(id=>{
+  $('#'+id).addEventListener('change',()=>{
+    state.d1=$('#d1').value||null;state.d2=$('#d2').value||null;
+    if(state.d1&&state.d2){document.querySelectorAll('.pill[data-w]').forEach(x=>x.classList.remove('on'));}
+    render();
+  });
+});
+// 主题
+const themeBtn=document.createElement('button');
+themeBtn.className='tbtn';themeBtn.textContent='深色';themeBtn.style.marginLeft='8px';
+document.querySelector('header>div:last-child').appendChild(themeBtn);
+themeBtn.addEventListener('click',()=>{
+  DARK=!DARK;document.body.classList.toggle('dark',DARK);
+  themeBtn.textContent=DARK?'浅色':'深色';
+  try{localStorage.setItem('tokDashDark',DARK?'1':'0');}catch(e){}
+  render();
+});
+try{if(localStorage.getItem('tokDashDark')==='1'){DARK=true;document.body.classList.add('dark');themeBtn.textContent='浅色';}}catch(e){}
+
+// x 轴标签滚动重算（宽屏切换时）
+let rzT=null;
+window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{renderRidge();renderDailyModel();renderModelDist();},200);});
+render();
+</script>
+</body></html>

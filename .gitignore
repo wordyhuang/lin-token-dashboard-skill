@@ -1,0 +1,14 @@
+# 历史快照由 --archive 生成本地产物，不纳入版本管理
+history/
+
+# Python 字节码缓存
+__pycache__/
+*.pyc
+
+# 浏览器调试与临时产物
+.playwright-cli/
+.screenshots/
+temp/
+
+# 本地开发记忆
+.workbuddy/
