@@ -107,6 +107,16 @@ html,body{margin:0;padding:0;height:100%;}
 .token-page .wd-panel{margin-bottom:0;}
 .token-page .wd-panel__header{padding:8px 14px;}
 .token-page .wd-panel__body{padding:10px 14px 12px;}
+/* 标题 / 说明由页面的 #title 插槽渲染，拿不到 wd-panel 的 scoped 属性，
+   不补齐会回落到 16px 正文，标题比原来大一圈 */
+.token-page .wd-panel__title{font-size:var(--wd-font-size-base, 14px);font-weight:600;
+  line-height:22px;color:var(--wd-panel-title-color, var(--el-text-color-primary));white-space:nowrap;}
+/* 说明保持原布局：与标题组同行、按内容宽度、超长省略，不抢标题组的空间 */
+.token-page .wd-panel__description{font-size:var(--wd-font-size-small, 12px);
+  color:var(--el-text-color-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+/* 标题与「?」提示打包成一组：垂直居中对齐，间距收紧（图标自带 4px 内边距）；
+   整组不参与收缩，避免说明文字把图标挤窄后与文字重叠 */
+.token-page .tk-panel-head{display:inline-flex;align-items:center;gap:0;flex:0 0 auto;}
 
 /* KPI 行：总览 12 张卡 → 6 列；详情 10 张卡 → 5 列，同高对齐 */
 .tk-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
@@ -193,6 +203,12 @@ html,body{margin:0;padding:0;height:100%;}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .tk-rank__pct{flex:0 0 46px;text-align:right;font-size:11px;
   color:var(--el-text-color-secondary);font-variant-numeric:tabular-nums;}
+/* 榜单表头：项目 / 会话 / 模型列表共用；小字浅色，不参与点击与悬停高亮 */
+.tk-rank__row.tk-rank__head{padding-bottom:5px;cursor:default;
+  border-bottom:1px solid var(--el-border-color-extra-light);}
+.tk-rank__row.tk-rank__head > span{font-size:11px;font-weight:400;color:var(--el-text-color-secondary);}
+.tk-rank__row.tk-rank__head .tk-rank__bar{background:none;}
+.tk-rank__row.tk-rank__head:hover{background:transparent;}
 
 /* Skill 使用：次数为主，右侧整请求 token 仅作参考 */
 .tk-rank--skill{max-height:352px;overflow-y:auto;overflow-x:hidden;padding-right:2px;}

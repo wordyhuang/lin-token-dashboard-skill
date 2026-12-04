@@ -178,8 +178,8 @@
           if (r[7] != null) o.credModel[mi] = (o.credModel[mi] || 0) + r[7];
 
           let pj = o.byProj[s.p];
-          if (!pj) pj = o.byProj[s.p] = { tt: 0, n: 0, ag: new Set() };
-          pj.tt += ttv; pj.n++; pj.ag.add(sa);
+          if (!pj) pj = o.byProj[s.p] = { tt: 0, it: 0, ch: 0, n: 0, ag: new Set() };
+          pj.tt += ttv; pj.it += r[3]; pj.ch += r[5]; pj.n++; pj.ag.add(sa);
           if (r[7] != null) o.credProj[s.p] = (o.credProj[s.p] || 0) + r[7];
 
           o.hours[hh] += ttv;
@@ -397,6 +397,7 @@
             color: palColor(x.i),
             tt: w ? w.tt : 0, ttText: w && w.tt ? fmt(w.tt) : '—',
             n: w ? w.n : 0,
+            hit: w ? pct(w.ch, w.it) : '—',
             on: this.view === 'agent' && this.curAgent === x.i,
             has: !!w,
           };
@@ -599,6 +600,9 @@
         const rows = Object.keys(dd.byProj).map(pi => ({
           i: +pi, name: PROJ[+pi] ? PROJ[+pi].n : '未知',
           tt: dd.byProj[pi].tt, n: dd.byProj[pi].n, ag: Array.from(dd.byProj[pi].ag),
+          /* 缓存量取日志里的缓存命中 Token；缓存率 = 命中 / 总输入，与模型榜、请求明细同一口径 */
+          ch: dd.byProj[pi].ch || 0,
+          hit: pct(dd.byProj[pi].ch, dd.byProj[pi].it),
         })).filter(x => x.tt > 0);
         const filt = q ? rows.filter(x => x.name.toLowerCase().indexOf(q) >= 0) : rows;
         filt.sort((a, b) => this.projSort === 'n' ? b.n - a.n : b.tt - a.tt);
@@ -623,12 +627,12 @@
         for (const s of D.sess) {
           if (s.p !== pi) continue;
           if (dd.agent !== null && s.a !== dd.agent) continue;
-          let tt = 0, n = 0;
+          let tt = 0, n = 0, it = 0, ch = 0;
           for (const r of s.r) {
             if (r[0] < dd.lo || r[0] >= dd.hi) continue;
-            tt += r[2]; n++;
+            tt += r[2]; it += r[3]; ch += r[5]; n++;
           }
-          if (tt) out.push({ sid: s.id, a: s.a, t: s.t, tt: tt, n: n });
+          if (tt) out.push({ sid: s.id, a: s.a, t: s.t, tt: tt, n: n, hit: pct(ch, it) });
         }
         out.sort((a, b) => b.tt - a.tt);
         return this.fsOpen === 'drill' ? out : out.slice(0, 40);
@@ -661,14 +665,14 @@
         const out = [];
         for (const s of D.sess) {
           if (s.a !== this.curAgent) continue;
-          let tt = 0, n = 0, last = 0, fail = 0;
+          let tt = 0, n = 0, last = 0, fail = 0, it = 0, ch = 0;
           for (const r of s.r) {
             if (r[0] < dd.lo || r[0] >= dd.hi) continue;
-            tt += r[2]; n++;
+            tt += r[2]; it += r[3]; ch += r[5]; n++;
             if (!r[9]) fail++;
             if (r[0] > last) last = r[0];
           }
-          if (tt) out.push({ sid: s.id, t: s.t, p: s.p, pname: PROJ[s.p] ? PROJ[s.p].n : '未知', tt: tt, n: n, fail: fail, last: last });
+          if (tt) out.push({ sid: s.id, t: s.t, p: s.p, pname: PROJ[s.p] ? PROJ[s.p].n : '未知', tt: tt, n: n, fail: fail, last: last, hit: pct(ch, it) });
         }
         out.sort((a, b) => b.tt - a.tt);
         return this.fsOpen === 'sess' ? out : out.slice(0, 60);
@@ -822,6 +826,7 @@
           const tip = [
             ['合计', nxf(v) + ' tokens'],
             ['请求次数', nxf(dd.hoursReq[h]) + ' 次'],
+            ['缓存命中率', pct(dd.hoursCh[h], dd.hoursIt[h])],
             ['窗口占比', pct(v, tot)],
           ];
           segs.slice().sort((a, b) => b.v - a.v).slice(0, 5).forEach(s => {
@@ -895,12 +900,17 @@
       dailyTop5() {
         const dd = this.d;
         const keys = Object.keys(dd.byModel).map(mi => +mi).sort((a, b) => dd.byModel[b] - dd.byModel[a]).slice(0, 5);
-        return keys.map(k => ({ i: k, name: D.models[k] || '未知', tt: dd.byModel[k], color: palColor(k), on: this.selModel === k }));
+        return keys.map(k => ({ i: k, name: D.models[k] || '未知', tt: dd.byModel[k],
+          hit: pct(dd.byModelCh[k], dd.byModelIt[k]), color: palColor(k), on: this.selModel === k }));
       },
 
       /* --- 上下文构成（WorkBuddy 上报的样本，不随窗口） --- */
       ctxBars() {
-        const c = (this.curAgentMeta && this.curAgentMeta.ctx) || D._ctx || {};
+        /* 总览用 WorkBuddy 的全量样本；详情页只认该 Agent 自己上报的 ctx，
+           不能回落到 D._ctx，否则没有上下文字段的 Agent 会显示别人的数据。 */
+        const c = (this.view === 'agent'
+          ? (this.curAgentMeta && this.curAgentMeta.ctx)
+          : D._ctx) || {};
         const LBL = { systemPrompt: '系统提示词', conversation: '对话历史', tools: '工具定义', mcp: 'MCP 服务', skills: 'Skill 描述', rules: '规则文件' };
         const items = Object.keys(c).filter(k => k !== 'version').map(k => ({
           key: k, label: LBL[k] || k, v: c[k],
@@ -910,7 +920,9 @@
         return items.map(x => ({ label: x.label, v: x.v, pct: (x.v / tot * 100).toFixed(1), txt: fmt(x.v), color: palColor(idx[x.key] || 0) }));
       },
       ctxTotal() {
-        const c = (this.curAgentMeta && this.curAgentMeta.ctx) || D._ctx || {};
+        const c = (this.view === 'agent'
+          ? (this.curAgentMeta && this.curAgentMeta.ctx)
+          : D._ctx) || {};
         let s = 0;
         for (const k in c) if (k !== 'version') s += c[k];
         return s;
@@ -1026,13 +1038,16 @@
       },
       kpiFmt(v) { return this.kpiMetric.fmt(v); },
 
-      openOverview() { this.view = 'overview'; this.curAgent = null; this.fsOpen = null; this.resetDrill(); },
+      /* 导航类操作统一先关浮层：点击的元素会在重渲染后消失，mouseleave 不会触发，旧浮层会残留。 */
+      openOverview() { this.tipOff(); this.view = 'overview'; this.curAgent = null; this.fsOpen = null; this.resetDrill(); },
       openAgent(i) {
+        this.tipOff();
         this.view = 'agent'; this.curAgent = i; this.fsOpen = null; this.resetDrill();
         this.selModel = null;
       },
       resetDrill() { this.drillProj = null; this.drillSess = null; this.projQ = ''; },
       pickRange(v) {
+        this.tipOff();
         // 首次切到单日：默认落在「最近一个有数据的日子」，而不是今天（今天可能还没用）
         if (v === 'day' && !this.day) {
           const b = this.dayBounds;
@@ -1057,10 +1072,10 @@
         return k < b.min || k > b.max;
       },
 
-      openProj(pi) { this.drillProj = pi; this.drillSess = null; },
-      openSess(sid) { this.drillSess = sid; },
-      backProj() { this.drillSess = null; },
-      backRoot() { this.drillProj = null; this.drillSess = null; },
+      openProj(pi) { this.tipOff(); this.drillProj = pi; this.drillSess = null; },
+      openSess(sid) { this.tipOff(); this.drillSess = sid; },
+      backProj() { this.tipOff(); this.drillSess = null; },
+      backRoot() { this.tipOff(); this.drillProj = null; this.drillSess = null; },
       setProjSort(s) { this.projSort = s; },
       onModelPick(e) {
         const el = e.target.closest('[data-dm]');
@@ -1075,7 +1090,7 @@
       ratio(a, b) { return b ? Math.min(100, a / b * 100).toFixed(1) + '%' : '0%'; },
 
       /* 详情页会话点击 → 请求明细（复用 drillSess，但按会话 id 直查） */
-      openAgentSess(sid) { this.drillSess = sid; this.drillProj = null; },
+      openAgentSess(sid) { this.tipOff(); this.drillSess = sid; this.drillProj = null; },
       agentSessReqs() {
         if (this.drillSess === null) return [];
         const dd = this.d;
@@ -1218,7 +1233,8 @@
 
     <nav class="tk-side__nav">
       <button class="tk-side__item" :class="{ 'is-on': view === 'overview' }" @click="openOverview()"
-        @mouseenter="tipOn($event, '总览', [['合计 Token', nxf(allD.tt)], ['请求次数', nxf(allD.n) + ' 次']])"
+        @mouseenter="tipOn($event, '总览', [['合计 Token', nxf(allD.tt)], ['请求次数', nxf(allD.n) + ' 次'],
+          ['缓存命中率', pct(allD.ch, allD.it)]])"
         @mousemove="tipMove" @mouseleave="tipOff">
         <i class="el-icon tk-side__ico"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" fill="currentColor"/></svg></i>
         <span class="tk-side__name">总览</span>
@@ -1233,7 +1249,7 @@
       <button v-for="s in sideItems" :key="s.k" class="tk-side__item" :class="{ 'is-on': s.on }"
         @click="openAgent(s.i)"
         @mouseenter="tipOn($event, s.name, s.has
-          ? [['Token', nxf(s.tt)], ['请求次数', nxf(s.n) + ' 次'], ['状态', statusText(s.status)]]
+          ? [['Token', nxf(s.tt)], ['请求次数', nxf(s.n) + ' 次'], ['缓存命中率', s.hit], ['状态', statusText(s.status)]]
           : [['状态', statusText(s.status)], ['用量', '无本地 token 数据']])"
         @mousemove="tipMove" @mouseleave="tipOff">
         <span class="tk-side__dot" :style="{ background: s.color }"></span>
@@ -1305,7 +1321,15 @@
         tips="跨 Agent 汇总本机 AI 编码工具的 Token 消耗。数字来自各工具本机日志，采不到的一律显示「—」而非 0；官方积分仅 WorkBuddy 逐请求回传。点左侧 Agent 或下方对比卡进入该 Agent 的详情页。">
       </wd-tips>
 
-      <wd-panel fullscreenable title="关键指标" icon="Odometer" :description="rangeLabel + ' · 全部 Agent'">
+      <wd-panel fullscreenable icon="Odometer">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">关键指标</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="当前范围全部 Agent 的汇总指标；点卡片切换上方趋势口径，再点一次取消。" />
+          </span>
+          <span class="wd-panel__description">{{ rangeLabel + ' · 全部 Agent' }}</span>
+        </template>
         <div class="tk-kpi">
           <div v-for="k in kpis" :key="k.key" class="tk-kpi__card"
             :class="{ 'is-sel': kpiSel === k.key, 'is-off': !k.hasSeries }"
@@ -1331,9 +1355,17 @@
       </wd-panel>
 
       <section class="tk-row">
-        <wd-panel fullscreenable title="消耗趋势" icon="TrendCharts"
+        <wd-panel fullscreenable icon="TrendCharts"
           @fullscreen-change="v => onFs('trend', v)"
-          :description="trendCap">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">消耗趋势</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="所选指标随时间的变化曲线；点上方关键指标卡片可切换指标，悬停可看逐点数值。" />
+            </span>
+            <span class="wd-panel__description">{{ trendCap }}</span>
+          </template>
           <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'"
             @mousemove="trendMove($event)" @mouseleave="trendLeave">
             <g v-for="g in trend.grid" :key="'g' + g.y">
@@ -1364,7 +1396,15 @@
           <el-empty v-else description="当前窗口无数据" :image-size="72" />
         </wd-panel>
 
-        <wd-panel fullscreenable title="Agent 分布" icon="Cpu" description="点击进入该 Agent 详情">
+        <wd-panel fullscreenable icon="Cpu">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">Agent 分布</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="各 Agent 的 Token 与占比；点击进入该 Agent 的独立统计页。" />
+          </span>
+          <span class="wd-panel__description">点击进入该 Agent 详情</span>
+        </template>
           <ul class="tk-agent">
             <li v-for="c in agentCards" :key="c.a.k" class="tk-agent__row" :class="{ 'is-on': c.on }" @click="openAgent(c.i)"
               @mouseenter="tipOn($event, c.a.l, c.a.status === 'ok'
@@ -1389,11 +1429,18 @@
       </section>
 
       <section class="tk-row">
-        <wd-panel fullscreenable :title="drillProj === null ? '项目消耗排行' : (drillSess === null ? '会话明细' : '请求明细')"
+        <wd-panel fullscreenable
           @fullscreen-change="v => onFs('drill', v)"
           :icon="drillProj === null ? 'Folder' : (drillSess === null ? 'ChatDotSquare' : 'Tickets')"
-          :description="drillProj === null ? '按 Token 降序 · 点击进入会话'
-            : (drillProjName + (drillSess === null ? ' · ' + drillSessions.length + ' 个会话' : ' · ' + drillReqs.length + ' 条请求'))">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">{{ drillProj === null ? '项目消耗排行' : (drillSess === null ? '会话明细' : '请求明细') }}</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按项目 → 会话 → 请求三级下钻：先看项目消耗排行，点击项目看会话，再点会话看每条请求的明细。" />
+            </span>
+            <span class="wd-panel__description">{{ drillProj === null ? '按 Token 降序 · 点击进入会话' : (drillProjName + (drillSess === null ? ' · ' + drillSessions.length + ' 个会话' : ' · ' + drillReqs.length + ' 条请求')) }}</span>
+          </template>
 
           <!-- 一级：项目排行 -->
           <template v-if="drillProj === null">
@@ -1405,9 +1452,17 @@
               </el-radio-group>
             </div>
             <ul class="tk-rank tk-rank--proj">
+              <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+                <span class="tk-rank__idx"></span>
+                <span class="tk-rank__name">项目</span>
+                <span class="tk-rank__bar"></span>
+                <span class="tk-rank__val">Token</span>
+                <span class="tk-rank__pct">缓存率</span>
+                <span class="tk-rank__pct">占比</span>
+              </li>
               <li v-for="(p, i) in projRank" :key="p.i" class="tk-rank__row" @click="openProj(p.i)"
                 @mouseenter="tipOn($event, p.name, [['总 Token', nxf(p.tt)], ['请求次数', nxf(p.n) + ' 次'],
-                  ['占榜单合计', pct(p.tt, projTotal)], ['Agent', p.ag.map(a => agentName(a)).join(' / ') || '—']])"
+                  ['缓存命中率', p.hit], ['占榜单合计', pct(p.tt, projTotal)], ['Agent', p.ag.map(a => agentName(a)).join(' / ') || '—']])"
                 @mousemove="tipMove" @mouseleave="tipOff">
                 <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
                 <span class="tk-rank__name" :title="p.name">{{ p.name }}</span>
@@ -1416,6 +1471,7 @@
                   <i :style="{ width: ratio(p.tt, projMax), background: p.ag.length === 1 ? palColor(p.ag[0]) : 'var(--el-color-info)' }"></i>
                 </span>
                 <span class="tk-rank__val">{{ fmt(p.tt) }}</span>
+                <span class="tk-rank__pct">{{ p.hit }}</span>
                 <span class="tk-rank__pct">{{ pct(p.tt, projTotal) }}</span>
               </li>
             </ul>
@@ -1430,15 +1486,23 @@
               <span class="tk-cur" :title="drillProjName">{{ drillProjName }}</span>
             </div>
             <ul class="tk-rank tk-rank--sess">
+              <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+                <span class="tk-rank__name">会话</span>
+                <span class="tk-rank__bar"></span>
+                <span class="tk-rank__val">请求</span>
+                <span class="tk-rank__val">Token</span>
+                <span class="tk-rank__pct">缓存率</span>
+              </li>
               <li v-for="s in drillSessions" :key="s.sid" class="tk-rank__row" @click="openSess(s.sid)"
                 @mouseenter="tipOn($event, s.t, [['Token', nxf(s.tt)], ['请求次数', nxf(s.n) + ' 次'],
-                  ['Agent', agentName(s.a)], ['会话 ID', s.sid]])"
+                  ['缓存命中率', s.hit], ['Agent', agentName(s.a)], ['会话 ID', s.sid]])"
                 @mousemove="tipMove" @mouseleave="tipOff">
                 <span class="tk-rank__name" :title="s.t">{{ s.t }}</span>
                 <span class="tk-badge">{{ agentName(s.a) }}</span>
                 <span class="tk-rank__bar"><i :style="{ width: ratio(s.tt, drillSessMax) }"></i></span>
                 <span class="tk-rank__val">{{ nf0(s.n) }} 次</span>
                 <span class="tk-rank__val">{{ fmt(s.tt) }}</span>
+                <span class="tk-rank__pct">{{ s.hit }}</span>
               </li>
             </ul>
             <el-empty v-if="!drillSessions.length" description="该窗口无会话" :image-size="56" />
@@ -1489,9 +1553,17 @@
           </template>
         </wd-panel>
 
-        <wd-panel fullscreenable title="时段分布" icon="Clock"
+        <wd-panel fullscreenable icon="Clock"
           @fullscreen-change="v => onFs('hours', v)"
-          :description="'0-24 时 · 峰值 ' + (hourStack.cols[hourStack.peak] ? hourStack.cols[hourStack.peak].h : 0) + ':00'">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">时段分布</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按 0–24 时统计请求与 Token，用来识别使用高峰时段；柱子按模型堆叠。" />
+            </span>
+            <span class="wd-panel__description">{{ '0-24 时 · 峰值 ' + (hourStack.cols[hourStack.peak] ? hourStack.cols[hourStack.peak].h : 0) + ':00' }}</span>
+          </template>
           <div class="tk-hours">
             <div v-for="c in hourStack.cols" :key="'h' + c.h" class="tk-hours__col"
               @mouseenter="tipOn($event, String(c.h).padStart(2, '0') + ':00 – ' + String(c.h).padStart(2, '0') + ':59', c.tip)"
@@ -1511,26 +1583,50 @@
       </section>
 
       <section class="tk-row tk-row--full">
-        <wd-panel fullscreenable title="单次请求分布" icon="Histogram" :description="distCap"
+        <wd-panel fullscreenable icon="Histogram"
           @fullscreen-change="v => onFs('dist', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">单次请求分布</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按模型展示单次请求 Token 的分布：曲线越靠右请求越大，标注 50% / 90% 分位，便于识别大请求与长尾。" />
+            </span>
+            <span class="wd-panel__description">{{ distCap }}</span>
+          </template>
           <div class="tk-svgwrap" v-html="distHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row tk-row--full">
-        <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
+        <wd-panel fullscreenable icon="Calendar">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">活跃热力图</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按「周期 × 时段」统计请求次数，颜色越深代表该时段请求越密集，可发现稳定的使用节律。" />
+            </span>
+            <span class="wd-panel__description">{{ isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多' }}</span>
+          </template>
           <div class="tk-heatbox" v-html="heatHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row">
-        <wd-panel fullscreenable :title="isDayMode ? '小时用量构成' : '每日用量构成'" icon="DataLine" description="堆叠=模型 · 点下方卡片高亮单模型"
+        <wd-panel fullscreenable icon="DataLine"
           @fullscreen-change="v => onFs('daily', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">{{ isDayMode ? '小时用量构成' : '每日用量构成' }}</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="堆叠展示各模型的 Token 用量（单日模式按小时、其他按天），可看出模型占比随时间的变化；点下方卡片高亮单个模型。" />
+            </span>
+            <span class="wd-panel__description">堆叠=模型 · 点下方卡片高亮单模型</span>
+          </template>
           <div class="tk-svgwrap" v-html="dailyHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
           <div class="tk-top5">
             <span v-for="m in dailyTop5" :key="m.i" class="tk-top5__item" :class="{ 'is-on': m.on }" :data-dm="m.i"
               @click="onModelPick($event)"
-              @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['占本视图', pct(m.tt, d.tt)]])"
+              @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['缓存命中率', m.hit], ['占本视图', pct(m.tt, d.tt)]])"
               @mousemove="tipMove" @mouseleave="tipOff">
               <i :style="{ background: m.color }"></i>
               <em :title="m.name">{{ m.name }}</em>
@@ -1538,7 +1634,15 @@
             </span>
           </div>
         </wd-panel>
-        <wd-panel fullscreenable title="上下文构成" icon="Grid" :description="'WorkBuddy 全量 · 合计 ' + fmt(ctxTotal)">
+        <wd-panel fullscreenable icon="Grid">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">上下文构成</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="上报的上下文分类占用量：对话历史、MCP 服务、工具定义、系统提示、Skill 描述。" />
+          </span>
+          <span class="wd-panel__description">{{ 'WorkBuddy 全量 · 合计 ' + fmt(ctxTotal) }}</span>
+        </template>
           <ul class="tk-ctx">
             <li v-for="c in ctxBars" :key="c.key" class="tk-ctx__row"
               @mouseenter="tipOn($event, c.label, [['Token', nxf(c.v)], ['占比', c.pct + '%'], ['合计', nxf(ctxTotal)]])"
@@ -1554,9 +1658,16 @@
         </wd-panel>
       </section>
 
-      <wd-panel fullscreenable title="模型消耗" icon="Histogram"
-        @fullscreen-change="v => onFs('model', v)"
-        :description="'按 Token 降序 · 共 ' + modelCount + ' 个模型'">
+      <wd-panel fullscreenable icon="Histogram"
+        @fullscreen-change="v => onFs('model', v)">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">模型消耗</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="各模型 Token、缓存率与占比；缓存率 = 缓存命中 / 总输入。" />
+          </span>
+          <span class="wd-panel__description">{{ '按 Token 降序 · 共 ' + modelCount + ' 个模型' }}</span>
+        </template>
         <ul class="tk-rank tk-rank--model">
           <li class="tk-rank__row tk-rank__head" aria-hidden="true">
             <span class="tk-rank__idx"></span>
@@ -1581,9 +1692,16 @@
         <el-empty v-if="!modelRank.length" description="当前窗口无模型数据" :image-size="56" />
       </wd-panel>
 
-      <wd-panel fullscreenable title="Skill 使用" icon="MagicStick"
-        @fullscreen-change="v => onFs('skill', v)"
-        :description="skillRank.all ? '共 ' + skillRank.total + ' 次调用 · ' + skillRank.all + ' 个 Skill' : '当前窗口无 Skill 调用记录'">
+      <wd-panel fullscreenable icon="MagicStick"
+        @fullscreen-change="v => onFs('skill', v)">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">Skill 使用</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="按调用次数排序；Token 为整请求总量，仅供参照，不可跨 Skill 相加。" />
+          </span>
+          <span class="wd-panel__description">{{ skillRank.all ? '共 ' + skillRank.total + ' 次调用 · ' + skillRank.all + ' 个 Skill' : '当前窗口无 Skill 调用记录' }}</span>
+        </template>
         <ul v-if="skillRank.rows.length" class="tk-rank tk-rank--skill">
           <li v-for="(s, i) in skillRank.rows" :key="s.name" class="tk-rank__row"
             @mouseenter="tipOn($event, s.name, skillTip(s))" @mousemove="tipMove" @mouseleave="tipOff">
@@ -1602,9 +1720,17 @@
         </p>
       </wd-panel>
 
-      <wd-panel fullscreenable title="积分消耗 TOP" icon="Coin"
+      <wd-panel fullscreenable icon="Coin"
         @fullscreen-change="v => onFs('cred', v)"
-        :description="credTop.tot ? '窗口内合计 ' + fmt(credTop.tot) + ' 积分' : '当前窗口无积分数据'">
+        >
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">积分消耗 TOP</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="官方积分按模型汇总；仅回传积分的 Agent 有数据。" />
+          </span>
+          <span class="wd-panel__description">{{ credTop.tot ? '窗口内合计 ' + fmt(credTop.tot) + ' 积分' : '当前窗口无积分数据' }}</span>
+        </template>
         <div v-if="credTop.tot" class="tk-cred">
           <div>
             <p class="tk-cred__cap">按模型</p>
@@ -1648,7 +1774,15 @@
 
     <!-- ==================== 单 Agent 详情 ==================== -->
     <div v-else class="token-page">
-      <wd-panel fullscreenable title="关键指标" icon="Odometer" :description="rangeLabel + ' · 仅 ' + (curAgentObj ? curAgentObj.l : '')">
+      <wd-panel fullscreenable icon="Odometer">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">关键指标</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="当前 Agent 在所选范围内的汇总指标；点卡片可把上方趋势切换成该指标。" />
+          </span>
+          <span class="wd-panel__description">{{ rangeLabel + ' · 仅 ' + (curAgentObj ? curAgentObj.l : '') }}</span>
+        </template>
         <div class="tk-kpi tk-kpi--detail">
           <div v-for="k in kpis" :key="k.key" class="tk-kpi__card"
             :class="{ 'is-sel': kpiSel === k.key, 'is-off': !k.hasSeries }"
@@ -1674,9 +1808,17 @@
       </wd-panel>
 
       <section class="tk-row">
-        <wd-panel fullscreenable title="消耗趋势" icon="TrendCharts"
+        <wd-panel fullscreenable icon="TrendCharts"
           @fullscreen-change="v => onFs('trend', v)"
-          :description="trendCap">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">消耗趋势</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="所选指标随时间的变化曲线；点上方关键指标卡片可切换指标，悬停可看逐点数值。" />
+            </span>
+            <span class="wd-panel__description">{{ trendCap }}</span>
+          </template>
           <svg v-if="series.length" class="tk-chart" :viewBox="'0 0 ' + trend.W + ' ' + trend.H" role="img" :aria-label="kpiMetric.name + ' 趋势'"
             @mousemove="trendMove($event)" @mouseleave="trendLeave">
             <g v-for="g in trend.grid" :key="'g' + g.y">
@@ -1707,65 +1849,110 @@
           <el-empty v-else description="当前窗口无数据" :image-size="72" />
         </wd-panel>
 
-        <wd-panel fullscreenable title="模型排行" icon="Histogram" :description="'按 Token 降序 Top ' + modelRank.length"
+        <wd-panel fullscreenable icon="Histogram"
           @fullscreen-change="v => onFs('model', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">模型排行</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="该 Agent 各模型的 Token 排行与缓存率；缓存率 = 缓存命中 Token / 总输入 Token。" />
+            </span>
+            <span class="wd-panel__description">{{ '按 Token 降序 Top ' + modelRank.length }}</span>
+          </template>
           <ul class="tk-rank">
+            <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+              <span class="tk-rank__idx"></span>
+              <span class="tk-rank__name" style="flex:0 0 128px">模型</span>
+              <span class="tk-rank__bar"></span>
+              <span class="tk-rank__val">Token</span>
+              <span class="tk-rank__pct">缓存率</span>
+            </li>
             <li v-for="(m, i) in modelRank" :key="m.i" class="tk-rank__row"
               @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['请求次数', nxf(m.n) + ' 次'],
-                ['单均 Token', nxf(m.n ? m.tt / m.n : 0)], ['占本视图', m.share]])"
+                ['缓存命中率', m.hit], ['单均 Token', nxf(m.n ? m.tt / m.n : 0)], ['占本视图', m.share]])"
               @mousemove="tipMove" @mouseleave="tipOff">
               <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
               <span class="tk-rank__name" :title="m.name" style="flex:0 0 128px">{{ m.name }}</span>
               <span class="tk-rank__bar"><i :style="{ width: ratio(m.tt, modelMax), background: palColor(m.i) }"></i></span>
               <span class="tk-rank__val">{{ fmt(m.tt) }}</span>
+              <span class="tk-rank__pct">{{ m.hit }}</span>
             </li>
           </ul>
           <el-empty v-if="!modelRank.length" description="无数据" :image-size="56" />
         </wd-panel>
       </section>
 
-      <wd-panel fullscreenable title="Skill 使用" icon="MagicStick"
-        @fullscreen-change="v => onFs('skill', v)"
-        :description="skillRank.all ? '共 ' + skillRank.total + ' 次调用 · ' + skillRank.all + ' 个 Skill' : '该 Agent 未记录 Skill 调用'">
-        <ul v-if="skillRank.rows.length" class="tk-rank tk-rank--skill">
-          <li v-for="(s, i) in skillRank.rows" :key="s.name" class="tk-rank__row"
-            @mouseenter="tipOn($event, s.name, skillTip(s))" @mousemove="tipMove" @mouseleave="tipOff">
-            <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
-            <span class="tk-rank__name tk-rank__name--link" role="button" tabindex="0"
-              @click.stop="openSkill(s)" @keydown.enter.prevent="openSkill(s)">{{ s.name }}</span>
-            <span class="tk-rank__bar"><i :style="{ width: ratio(s.n, skillRank.max) }"></i></span>
-            <span class="tk-rank__val">{{ s.n }} 次</span>
-            <span class="tk-rank__tok">{{ s.tokN ? fmt(s.tok) : '—' }}</span>
+      <wd-panel fullscreenable icon="Grid"
+        >
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">上下文构成</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="该 Agent 上报的上下文分类占用量：对话历史、MCP 服务、工具定义、系统提示、Skill 描述。" />
+          </span>
+          <span class="wd-panel__description">{{ ctxBars.length ? '合计 ' + fmt(ctxTotal) + ' · 该 Agent 上报的上下文分类' : '无上下文分类数据' }}</span>
+        </template>
+        <ul v-if="ctxBars.length" class="tk-ctx">
+          <li v-for="c in ctxBars" :key="c.key" class="tk-ctx__row"
+            @mouseenter="tipOn($event, c.label, [['Token', nxf(c.v)], ['占比', c.pct + '%'], ['合计', nxf(ctxTotal)]])"
+            @mousemove="tipMove" @mouseleave="tipOff">
+            <span class="tk-ctx__label">{{ c.label }}</span>
+            <span class="tk-ctx__bar"><i :style="{ width: c.pct + '%', background: c.color }"></i></span>
+            <span class="tk-ctx__val">{{ c.txt }}</span>
+            <span class="tk-ctx__pct">{{ c.pct }}%</span>
           </li>
         </ul>
-        <el-empty v-else description="该 Agent 日志未记录 Skill 调用" :image-size="56" />
-        <p class="tk-mu" style="margin:8px 0 0">
-          按调用次数降序；右侧为该 Skill 被调用请求的整请求 Token，仅参考，同一请求含多个 Skill 会重复计，不可相加。
-          <template v-if="skillRank.all > skillRank.rows.length">（全屏查看全部 {{ skillRank.all }} 个）</template>
-        </p>
+        <el-empty v-else description="该 Agent 未上报上下文分类" :image-size="56" />
       </wd-panel>
 
       <section class="tk-row">
-        <wd-panel fullscreenable title="项目分布" icon="Folder" description="该 Agent 在各项目的用量"
+        <wd-panel fullscreenable icon="Folder"
           @fullscreen-change="v => onFs('proj', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">项目分布</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="该 Agent 在各项目的 Token 用量、缓存量与占比，按用量排序。" />
+            </span>
+            <span class="wd-panel__description">该 Agent 在各项目的用量</span>
+          </template>
           <ul class="tk-rank">
+            <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+              <span class="tk-rank__idx"></span>
+              <span class="tk-rank__name">项目</span>
+              <span class="tk-rank__bar"></span>
+              <span class="tk-rank__val">Token</span>
+              <span class="tk-rank__val">缓存量</span>
+              <span class="tk-rank__pct">缓存率</span>
+              <span class="tk-rank__pct">占比</span>
+            </li>
             <li v-for="(p, i) in projRank" :key="p.i" class="tk-rank__row"
-              @mouseenter="tipOn($event, p.name, [['Token', nxf(p.tt)], ['请求次数', nxf(p.n) + ' 次'],
-                ['占比', pct(p.tt, projTotal)]])"
+              @mouseenter="tipOn($event, p.name, [['Token', nxf(p.tt)], ['缓存量', nxf(p.ch)],
+                ['请求次数', nxf(p.n) + ' 次'], ['缓存命中率', p.hit], ['占比', pct(p.tt, projTotal)]])"
               @mousemove="tipMove" @mouseleave="tipOff">
               <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
               <span class="tk-rank__name" :title="p.name">{{ p.name }}</span>
               <span class="tk-rank__bar"><i :style="{ width: ratio(p.tt, projMax) }"></i></span>
               <span class="tk-rank__val">{{ fmt(p.tt) }}</span>
+              <span class="tk-rank__val">{{ fmt(p.ch) }}</span>
+              <span class="tk-rank__pct">{{ p.hit }}</span>
               <span class="tk-rank__pct">{{ pct(p.tt, projTotal) }}</span>
             </li>
           </ul>
           <el-empty v-if="!projRank.length" description="当前窗口无数据" :image-size="56" />
         </wd-panel>
 
-        <wd-panel fullscreenable title="时段分布" icon="Clock"
+        <wd-panel fullscreenable icon="Clock"
           @fullscreen-change="v => onFs('hours', v)"
-          :description="'0-24 时 · 峰值 ' + (hourStack.cols[hourStack.peak] ? hourStack.cols[hourStack.peak].h : 0) + ':00'">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">时段分布</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按 0–24 时统计请求与 Token，用来识别使用高峰时段；柱子按模型堆叠。" />
+            </span>
+            <span class="wd-panel__description">{{ '0-24 时 · 峰值 ' + (hourStack.cols[hourStack.peak] ? hourStack.cols[hourStack.peak].h : 0) + ':00' }}</span>
+          </template>
           <div class="tk-hours">
             <div v-for="c in hourStack.cols" :key="'h' + c.h" class="tk-hours__col"
               @mouseenter="tipOn($event, String(c.h).padStart(2, '0') + ':00 – ' + String(c.h).padStart(2, '0') + ':59', c.tip)"
@@ -1785,9 +1972,17 @@
       </section>
 
       <section class="tk-row tk-row--full">
-        <wd-panel fullscreenable title="会话明细" icon="ChatDotSquare"
+        <wd-panel fullscreenable icon="ChatDotSquare"
           @fullscreen-change="v => onFs('sess', v)"
-          :description="drillSess === null ? (agentSessions.length + ' 个会话 · 点击看单条请求') : '请求明细 · 点返回'">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">会话明细</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="该 Agent 的会话排行；点击会话进入请求明细，可查看每条请求的模型、Token、缓存与状态。" />
+            </span>
+            <span class="wd-panel__description">{{ drillSess === null ? (agentSessions.length + ' 个会话 · 点击看单条请求') : '请求明细 · 点返回' }}</span>
+          </template>
           <div v-if="drillSess !== null" class="tk-crumb">
             <a @click="drillSess = null">← 返回会话列表</a>
             <span class="tk-sep">/</span>
@@ -1795,12 +1990,23 @@
           </div>
 
           <ul v-if="drillSess === null" class="tk-rank tk-rank--sess">
-            <li v-for="s in agentSessions" :key="s.sid" class="tk-rank__row" @click="openAgentSess(s.sid)">
+            <li class="tk-rank__row tk-rank__head" aria-hidden="true">
+              <span class="tk-rank__name">会话</span>
+              <span class="tk-rank__bar"></span>
+              <span class="tk-rank__val">请求</span>
+              <span class="tk-rank__val">Token</span>
+              <span class="tk-rank__pct">缓存率</span>
+            </li>
+            <li v-for="s in agentSessions" :key="s.sid" class="tk-rank__row" @click="openAgentSess(s.sid)"
+              @mouseenter="tipOn($event, s.t, [['Token', nxf(s.tt)], ['请求次数', nxf(s.n) + ' 次'],
+                ['缓存命中率', s.hit], ['失败请求', nxf(s.fail) + ' 次'], ['项目', s.pname]])"
+              @mousemove="tipMove" @mouseleave="tipOff">
               <span class="tk-rank__name" :title="s.t" style="flex:1">{{ s.t }}</span>
               <span class="tk-badge tk-badge--ag" :title="s.pname">{{ s.pname }}</span>
               <span class="tk-rank__bar"><i :style="{ width: ratio(s.tt, agentSessMax) }"></i></span>
               <span class="tk-rank__val">{{ nf0(s.n) }} 次</span>
               <span class="tk-rank__val">{{ fmt(s.tt) }}</span>
+              <span class="tk-rank__pct">{{ s.hit }}</span>
             </li>
           </ul>
           <el-empty v-if="drillSess === null && !agentSessions.length" description="当前窗口无会话" :image-size="56" />
@@ -1842,19 +2048,35 @@
       </section>
 
       <section class="tk-row tk-row--full">
-        <wd-panel fullscreenable title="活跃热力图" icon="Calendar" :description="isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多'">
+        <wd-panel fullscreenable icon="Calendar">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">活跃热力图</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按「周期 × 时段」统计请求次数，颜色越深代表该时段请求越密集，可发现稳定的使用节律。" />
+            </span>
+            <span class="wd-panel__description">{{ isDayMode ? '小时 × 20 分钟 · 颜色越深请求越多' : '周几 × 小时 · 颜色越深请求越多' }}</span>
+          </template>
           <div class="tk-heatbox" v-html="heatHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
         </wd-panel>
       </section>
 
       <section class="tk-row">
-        <wd-panel fullscreenable :title="isDayMode ? '小时用量构成' : '每日用量构成'" icon="DataLine" description="堆叠=模型 · 点下方卡片高亮单模型"
+        <wd-panel fullscreenable icon="DataLine"
           @fullscreen-change="v => onFs('daily', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">{{ isDayMode ? '小时用量构成' : '每日用量构成' }}</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="堆叠展示各模型的 Token 用量（单日模式按小时、其他按天），可看出模型占比随时间的变化；点下方卡片高亮单个模型。" />
+            </span>
+            <span class="wd-panel__description">堆叠=模型 · 点下方卡片高亮单模型</span>
+          </template>
           <div class="tk-svgwrap" v-html="dailyHtml" @mouseover="hvOn" @mousemove="tipMove" @mouseleave="tipOff"></div>
           <div class="tk-top5">
             <span v-for="m in dailyTop5" :key="m.i" class="tk-top5__item" :class="{ 'is-on': m.on }" :data-dm="m.i"
               @click="onModelPick($event)"
-              @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['占本视图', pct(m.tt, d.tt)]])"
+              @mouseenter="tipOn($event, m.name, [['Token', nxf(m.tt)], ['缓存命中率', m.hit], ['占本视图', pct(m.tt, d.tt)]])"
               @mousemove="tipMove" @mouseleave="tipOff">
               <i :style="{ background: m.color }"></i>
               <em :title="m.name">{{ m.name }}</em>
@@ -1863,9 +2085,17 @@
           </div>
         </wd-panel>
 
-        <wd-panel fullscreenable :title="credTop.tot ? '积分消耗 TOP' : '上下文构成'" :icon="credTop.tot ? 'Coin' : 'Grid'"
+        <wd-panel fullscreenable icon="Coin"
           @fullscreen-change="v => onFs('cred', v)"
-          :description="credTop.tot ? '合计 ' + fmt(credTop.tot) + ' 积分' : ('合计 ' + fmt(ctxTotal))">
+          >
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">积分消耗 TOP</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="官方积分按模型汇总；仅回传积分的 Agent 有数据。" />
+            </span>
+            <span class="wd-panel__description">{{ credTop.tot ? '合计 ' + fmt(credTop.tot) + ' 积分' : '当前窗口无积分数据' }}</span>
+          </template>
           <div v-if="credTop.tot">
             <ul class="tk-rank">
               <li v-for="(m, i) in credTop.models" :key="'m' + m.k" class="tk-rank__row"
@@ -1879,26 +2109,61 @@
               </li>
             </ul>
           </div>
-          <ul v-else class="tk-ctx">
-            <li v-for="c in ctxBars" :key="c.key" class="tk-ctx__row"
-              @mouseenter="tipOn($event, c.label, [['Token', nxf(c.v)], ['占比', c.pct + '%'], ['合计', nxf(ctxTotal)]])"
-              @mousemove="tipMove" @mouseleave="tipOff">
-              <span class="tk-ctx__label">{{ c.label }}</span>
-              <span class="tk-ctx__bar"><i :style="{ width: c.pct + '%', background: c.color }"></i></span>
-              <span class="tk-ctx__val">{{ c.txt }}</span>
-              <span class="tk-ctx__pct">{{ c.pct }}%</span>
-            </li>
-          </ul>
-          <el-empty v-if="!credTop.tot && !ctxBars.length" description="该 Agent 未上报积分与上下文分类" :image-size="56" />
+          <el-empty v-else description="当前窗口内没有可用的官方积分数据" :image-size="56" />
         </wd-panel>
       </section>
 
-      <wd-panel fullscreenable title="单次请求分布" icon="Histogram" :description="distCap"
+      <wd-panel fullscreenable icon="MagicStick"
+        @fullscreen-change="v => onFs('skill', v)"
+        >
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">Skill 使用</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="按 Skill 调用次数排序；右侧 Token 为被调用请求的整请求总量，仅作参考，同一请求含多个 Skill 会重复计，不能相加。" />
+          </span>
+          <span class="wd-panel__description">{{ skillRank.all ? '共 ' + skillRank.total + ' 次调用 · ' + skillRank.all + ' 个 Skill' : '该 Agent 未记录 Skill 调用' }}</span>
+        </template>
+        <ul v-if="skillRank.rows.length" class="tk-rank tk-rank--skill">
+          <li v-for="(s, i) in skillRank.rows" :key="s.name" class="tk-rank__row"
+            @mouseenter="tipOn($event, s.name, skillTip(s))" @mousemove="tipMove" @mouseleave="tipOff">
+            <span class="tk-rank__idx" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
+            <span class="tk-rank__name tk-rank__name--link" role="button" tabindex="0"
+              @click.stop="openSkill(s)" @keydown.enter.prevent="openSkill(s)">{{ s.name }}</span>
+            <span class="tk-rank__bar"><i :style="{ width: ratio(s.n, skillRank.max) }"></i></span>
+            <span class="tk-rank__val">{{ s.n }} 次</span>
+            <span class="tk-rank__tok">{{ s.tokN ? fmt(s.tok) : '—' }}</span>
+          </li>
+        </ul>
+        <el-empty v-else description="该 Agent 日志未记录 Skill 调用" :image-size="56" />
+        <p class="tk-mu" style="margin:8px 0 0">
+          按调用次数降序；右侧为该 Skill 被调用请求的整请求 Token，仅参考，同一请求含多个 Skill 会重复计，不可相加。
+          <template v-if="skillRank.all > skillRank.rows.length">（全屏查看全部 {{ skillRank.all }} 个）</template>
+        </p>
+      </wd-panel>
+
+      <wd-panel fullscreenable icon="Histogram"
           @fullscreen-change="v => onFs('dist', v)">
+          <template #title>
+            <span class="tk-panel-head">
+              <span class="wd-panel__title">单次请求分布</span>
+              <wd-tips type="word" icon="QuestionFilled"
+                tips="按模型展示单次请求 Token 的分布：曲线越靠右请求越大，标注 50% / 90% 分位，便于识别大请求与长尾。" />
+            </span>
+            <span class="wd-panel__description">{{ distCap }}</span>
+          </template>
         <div class="tk-svgwrap" v-html="distHtml"></div>
       </wd-panel>
 
-      <wd-panel fullscreenable title="Adapter 信息" icon="Document" :description="'采集口径与能力'">
+      <wd-panel fullscreenable icon="Document">
+        <template #title>
+          <span class="tk-panel-head">
+            <span class="wd-panel__title">Adapter 信息</span>
+            <wd-tips type="word" icon="QuestionFilled"
+              tips="该 Agent 的数据来源路径、采集状态与能力支持情况。" />
+          </span>
+          <span class="wd-panel__description">采集口径与能力</span>
+        </template>
         <div class="tk-meta">
           <div class="tk-meta__row"><span>来源路径</span><b>{{ curAgentMeta.src || '—' }}</b></div>
           <div class="tk-meta__row"><span>采集状态</span><b>{{ statusText(curAgentObj ? curAgentObj.status : 'ok') }}</b></div>
