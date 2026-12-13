@@ -66,7 +66,8 @@
 
   /* ============================================================
      数据派生：一次遍历算完，按 range|day|agent 缓存
-     range 取值：'7' / '30' / '90' / 'all' / 'day'（day 需配合日期字符串）
+     range 取值：'7' / '30' / '90' / 'all' / 'day' / 'custom'
+     （day 需配合日期字符串；custom 传 '开始~结束'）
      ============================================================ */
   const _cache = Object.create(null);
   const _order = [];
@@ -77,7 +78,14 @@
     if (_cache[key]) return _cache[key];
 
     let lo, hi;
-    if (range === 'day' && day) {
+    /* 自定义区间：day 传 '开始~结束'，统计含结束日全天 */
+    if (range === 'custom' && day) {
+      const p = String(day).split('~');
+      const d0 = new Date(p[0] + 'T00:00:00');
+      const d1 = new Date(p[1] + 'T00:00:00');
+      lo = Math.floor(d0.getTime() / 6e4);
+      hi = Math.floor(new Date(d1.getFullYear(), d1.getMonth(), d1.getDate() + 1).getTime() / 6e4);
+    } else if (range === 'day' && day) {
       // 单日窗口 = 本地日 00:00 至次日 00:00，边界按日历加一天算（不硬加 86400000，避开时区/夏令时）
       const d0 = new Date(day + 'T00:00:00');
       const d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
@@ -240,6 +248,13 @@
     const d = new Date(ds + 'T00:00:00');
     return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime());
   };
+  // 自定义区间的快捷选项：off=0 本月、-1 上月、1 下月，返回 [月初, 月末]
+  const monthRange = off => {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth() + off, 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + off + 1, 0);
+    return [first, last];
+  };
 
   /* ---------- SVG / 图形工具 ---------- */
   /* ---------- 数据首末日期（单日模式的翻页边界） ----------
@@ -339,12 +354,19 @@
         curAgent: null,          // agent 下标（view==='agent' 时有效）
         range: '30',
         day: null,               // 单日模式日期 'YYYY-MM-DD'（range==='day' 时生效）
+        customRange: null,       // 自定义区间 [开始, 结束]（range==='custom' 时生效）
         rangeOptions: [
           { text: '近 7 天', value: '7' },
           { text: '近 30 天', value: '30' },
           { text: '近 90 天', value: '90' },
           { text: '全部', value: 'all' },
           { text: '单日', value: 'day' },
+          { text: '自定义', value: 'custom' },
+        ],
+        dateShortcuts: [
+          { text: '本月', value: () => monthRange(0) },
+          { text: '上月', value: () => monthRange(-1) },
+          { text: '下月', value: () => monthRange(1) },
         ],
         drillProj: null,
         drillSess: null,
@@ -369,17 +391,23 @@
     computed: {
       agentList() { return AG; },
       /* 总览：全部 agent；详情：只看当前 agent */
+      /* 单日传日期、自定义传 '开始~结束'，其余范围不传 */
+      windowArg() {
+        if (this.range === 'day') return this.day || null;
+        if (this.range === 'custom' && this.customRange && this.customRange.length === 2)
+          return this.customRange[0] + '~' + this.customRange[1];
+        return null;
+      },
       d() {
-        const day = this.range === 'day' ? this.day : null;
+        const win = this.windowArg;
         return this.view === 'agent' && this.curAgent !== null
-          ? derive(this.range, day, this.curAgent) : derive(this.range, day, null);
+          ? derive(this.range, win, this.curAgent) : derive(this.range, win, null);
       },
-      allD() {
-        return derive(this.range, this.range === 'day' ? this.day : null, null);
-      },
+      allD() { return derive(this.range, this.windowArg, null); },
       /* 单日模式下可翻到的边界：数据最早一天 ~ 今天 */
       dayBounds() { return bounds(); },
       isDayMode() { return this.range === 'day'; },
+      isCustomMode() { return this.range === 'custom'; },
       /* 最近一个有数据的日期，切到单日时的落点 */
       lastDataDay() { return bounds().lastData; },
       mb() { return D._memb || { hi: 0.029, mo: 0.029, yr: 0.0232, src: '内置默认' }; },
@@ -971,6 +999,8 @@
       },
       rangeLabel() {
         if (this.range === 'day') return this.day ? (this.day + ' 单日') : '单日';
+        if (this.range === 'custom' && this.customRange && this.customRange.length === 2)
+          return this.customRange[0] + ' ~ ' + this.customRange[1];
         return this.range === 'all' ? '全部历史' : '近 ' + this.range + ' 天';
       },
       winText() {
@@ -1053,11 +1083,22 @@
           const b = this.dayBounds;
           this.day = this.lastDataDay || b.max;
         }
+        // 首次切到自定义：默认本月，之后可改日期或点「本月/上月/下月」
+        if (v === 'custom' && !this.customRange) {
+          const r = monthRange(0);
+          this.customRange = [dayKey(r[0].getTime()), dayKey(r[1].getTime())];
+        }
         this.range = v;
       },
 
       /* --- 单日翻页 --- */
       pickDay(v) { if (v) this.day = String(v).slice(0, 10); },
+      /* 双日历回传的是日期数组；value-format 已给字符串，Date 也兼容 */
+      pickCustomRange(v) {
+        if (!v || !v[0] || !v[1]) return;
+        const s = x => typeof x === 'string' ? x.slice(0, 10) : dayKey(new Date(x).getTime());
+        this.customRange = [s(v[0]), s(v[1])];
+      },
       stepDay(n) {
         const nav = this.dayNav;
         const t = n < 0 ? nav.prev : nav.next;
@@ -1311,6 +1352,14 @@
             <span class="tk-daynav__hint">{{ dayNav.next.slice(5) }}</span><span aria-hidden="true">›</span>
           </button>
           <button class="tk-daynav__btn is-today" :disabled="dayNav.isLatest" title="跳到今天" @click="stepToday()">今天</button>
+        </div>
+        <!-- 自定义区间：双日历 + 本月/上月/下月快捷选项 -->
+        <div v-if="isCustomMode" class="tk-daterange">
+          <el-date-picker :model-value="customRange" type="daterange" size="small"
+            value-format="YYYY-MM-DD" format="YYYY-MM-DD" range-separator="至"
+            start-placeholder="开始日期" end-placeholder="结束日期"
+            :clearable="false" :shortcuts="dateShortcuts" style="width:248px"
+            @update:model-value="pickCustomRange" />
         </div>
       </div>
     </div>

@@ -84,6 +84,8 @@ html,body{margin:0;padding:0;height:100%;}
 .tk-bar__right{flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;}
 /* 范围切换是定宽按钮组，别让 flex 把它压成竖排 */
 .tk-bar__right .el-radio-group{flex:0 0 auto;flex-wrap:nowrap;}
+/* 自定义区间选择器：定宽，避免撑开右侧操作区 */
+.tk-daterange{flex:0 0 auto;}
 
 /* 单日翻页：‹ 前一天 | 日期 | 后一天 › | 今天 */
 .tk-daynav{display:flex;align-items:center;gap:4px;flex:0 0 auto;}
