@@ -32,7 +32,7 @@ SQLITE_HDR = b'SQLite format 3\x00'
 # Trae 的 SQLCipher 主密钥（与 TokenTracker 内置的共享密钥一致，已用 AES 首块常量校验）
 DB_KEY = bytes.fromhex('3605f6691095a993f03d5009c918352ef5be31ae31e8f000212b81ff058da773')
 
-APP_NAMES = ('Trae CN', 'TRAE SOLO CN', 'Trae')
+APP_NAMES = ('Trae CN', 'TRAE SOLO CN', 'Trae')  # SOLO 库与 CN 数据重叠，只作兜底路径
 DB_REL = ('ModularData', 'ai-agent', 'database.db')
 
 
