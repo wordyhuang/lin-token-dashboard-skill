@@ -3,8 +3,8 @@
 | Item | Detail |
 |---|---|
 | Created | 2026-12-13 19:25:14 |
-| Last modified | 2026-12-13 19:25:14 |
-| Version | V_1.0 |
+| Last modified | 2026-12-13 21:13:33 |
+| Version | V_1.1 |
 | Audience | Individual developers and small teams using AI agents (WorkBuddy / CodeBuddy / DSH / Trae / Codex / Claude Code / Qoder) |
 | Core goal | Aggregate the real token consumption of multiple AI agents into one offline, single-file dashboard for usage tracking and cost auditing |
 | Summary | Explains positioning, supported agents, how to run it, directory layout, data semantics and how to extend it |
@@ -34,6 +34,10 @@ Developers usually run several AI agents at once — WorkBuddy, Trae, Codex, Cla
 `lin-token-dashboard` pulls all of that into a single dashboard.
 
 It reads the real `usage` records from local session logs instead of estimating, normalizes everything into input, output and cache hits, then drills down by project, session and request. The output is a self-contained HTML file you can double-click to open, works with no network, and keeps all data on your machine.
+
+![Dashboard overview (sample data)](assets/screenshot-dashboard.png)
+
+*The workbench overview. The screenshot uses sample data and contains no real local usage.*
 
 The dashboard answers five kinds of questions:
 
@@ -164,6 +168,7 @@ LinTokenDashboardSkill/
 │   ├── dashboard_template.html      Original single-page template (legacy, placeholder __DATA__)
 │   ├── dashboard_template_v2.html  Workbench skeleton and styles (__CSS__ / __JS_VENDOR__ / __DATA__ / __APP_JS__)
 │   ├── dashboard_app.js            Workbench app layer: derived data, sidebar, Vue components, all charts
+│   ├── screenshot-dashboard.png    README screenshot (sample data)
 │   └── vendor/                     Vue3 / Element Plus / Icons / WorkDesktop UMD and theme CSS
 ├── scripts/
 │   ├── gen_dashboard.py            Entry point: collect → price → aggregate → inject template → write HTML
@@ -280,4 +285,4 @@ A registered adapter is automatically collected, filtered and displayed — no c
 
 ---
 
-**Changes in this version (V_1.0 vs the previous version):** initial English edition, created by translating the Chinese `readme.md` (V_1.8) section by section; content, commands and numbers are kept in sync with it.
+**Changes in this version (V_1.1 vs V_1.0):** added a dashboard screenshot to the Overview section (sample data, no real local usage) and listed the image in the directory layout; the rest matches the Chinese `readme.md` V_1.9.

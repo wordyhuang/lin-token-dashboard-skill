@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 |---|---|
 | 创建时间 | 2026-12-03 11:20:18 |
-| 最后修改时间 | 2026-12-04 18:14:31 |
-| 当前版本 | V_1.8 |
+| 最后修改时间 | 2026-12-13 21:13:33 |
+| 当前版本 | V_1.9 |
 | 适用对象 | 使用 AI Agent（WorkBuddy / CodeBuddy / DSH / Trae / Codex / Claude Code / Qoder）的个人开发者与小团队 |
 | 核心目标 | 把多个 AI Agent 的真实 Token 消耗汇总成一张可离线查看的单文件看板，用于用量追踪与成本审计 |
 | 文档简述 | 说明项目定位、支持范围、运行方式、目录结构、数据口径与扩展方法 |
@@ -34,6 +34,10 @@
 `lin-token-dashboard` 把这些分散的消耗收进同一张看板。
 
 它直接读取本机会话日志里的真实 usage，不做估算，统一归一为输入、输出与缓存命中，再按项目、会话、请求逐级展开。输出是一份自包含的 HTML 文件，双击就能打开，断网也能看，数据始终留在本机。
+
+![看板界面：工作台总览视图（示例数据）](assets/screenshot-dashboard.png)
+
+*工作台总览视图，截图使用示例数据，不含本机真实用量。*
 
 看板回答五类问题：
 
@@ -165,6 +169,7 @@ LinTokenDashboardSkill/
 │   ├── dashboard_template.html     原单页看板模板（legacy，占位符 __DATA__）
 │   ├── dashboard_template_v2.html  工作台页骨架与样式（占位符 __CSS__ / __JS_VENDOR__ / __DATA__ / __APP_JS__）
 │   ├── dashboard_app.js            工作台应用层：数据派生、侧边栏、Vue 组件与全部图表
+│   ├── screenshot-dashboard.png    README 界面截图（示例数据）
 │   └── vendor/                     Vue3 / Element Plus / Icons / WorkDesktop UMD 与主题 CSS
 ├── scripts/
 │   ├── gen_dashboard.py            主入口：采集 → 定价 → 聚合 → 注入模板 → 写 HTML
@@ -278,4 +283,8 @@ def build_factory():
 - Codex CLI、Claude Code、Qoder / Qoder CN 按公开格式实现，首次在真实环境使用后建议核对数值。CodeBuddy 按官方目录与转录格式实现，本机无会话数据，尚未实机验证。
 - 官网结构改版会导致实时抓价失效，脚本会降级到缓存或内置表，此时单价与倍率来源标注显示为「本地缓存」。
 - 每次运行全量重采并覆盖写出单个 HTML，没有秒级实时能力。如需打开时现算，需要另建本地常驻服务，不在本脚本范围内。
+
+---
+
+本版本（V_1.9）变化：项目简介新增看板界面截图（示例数据，不含本机真实用量），目录结构补充截图文件说明；其余内容与 V_1.8 一致。
 
